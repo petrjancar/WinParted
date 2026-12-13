@@ -52,6 +52,23 @@ public sealed class SampleStorageProvider : IStorageProvider
     public Task<IReadOnlyList<uint>> GetSupportedClusterSizesAsync(PartitionId partition, FileSystemKind fileSystem, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<uint>>([4096, 8192, 16384, 32768, 65536]);
 
+    /// <summary>
+    /// Example health details (change disk-health-details, D7): an NVMe SSD with temperature and wear
+    /// only (as NVMe drives report), a hard drive with uncorrected read errors although Windows calls it
+    /// healthy, a SATA SSD with everything, and nothing for USB, SD and virtual disks.
+    /// </summary>
+    public async Task<DiskReliability?> GetReliabilityAsync(DiskId disk, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(600, cancellationToken).ConfigureAwait(false);
+        return Snapshot().FindDisk(disk)?.Number switch
+        {
+            0 => new DiskReliability(TemperatureCelsius: 41, WearPercent: 3),
+            1 => new DiskReliability(TemperatureCelsius: 36, PowerOnHours: 21_480, ReadErrorsUncorrected: 2, WriteErrorsUncorrected: 0),
+            5 => new DiskReliability(TemperatureCelsius: 33, WearPercent: 12, PowerOnHours: 9_216, ReadErrorsUncorrected: 0, WriteErrorsUncorrected: 0),
+            _ => null,
+        };
+    }
+
     public static StorageSnapshot Snapshot()
     {
         var disks = new[]

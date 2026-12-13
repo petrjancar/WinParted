@@ -287,8 +287,8 @@
                                         </ItemsRepeater.Layout>
                                         <ItemsRepeater.ItemTemplate>
                                             <DataTemplate x:DataType="p:DetailRow">
-                                                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="12">
-                                                    <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <Grid ColumnDefinitions="176,*,Auto" ColumnSpacing="12">
+                                                    <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                                     <TextBlock Grid.Column="1" Text="{x:Bind Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                                     <Button Grid.Column="2" Padding="6,2" Background="Transparent" BorderThickness="0" Click="OnCopyClick" Tag="{x:Bind Value}"
                                                             Visibility="{x:Bind app:Ui.Show(Copyable)}" AutomationProperties.Name="Copy" ToolTipService.ToolTip="Copy">

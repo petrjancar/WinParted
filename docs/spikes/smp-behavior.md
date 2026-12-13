@@ -132,3 +132,18 @@ broke the update sequence of one file's MFT record in a detached fixed VHD.
 | **Stopping doesn't work.** On a fragmented 64 GB VHDX (`maintenance-cancel`), the defrag subscription was disposed after 3 s: progress callbacks kept arriving and the defrag finished normally (`ReturnValue = 0`) after 20 s, the same as uncancelled. `Optimize(RunAsJob=true)` returns a job (4096), but `MSFT_StorageJob.RequestStateChange(RequestedState=4, Terminate)` returned `1` (not supported), and the job ran to completion. A cancelled scan also finished normally. | SMP can't stop Optimize or Repair. No Stop button: the dialog says how long it may take and that it can't be stopped. |
 | During a defrag, `percent` goes 0, 19, 34, **3**, 100: it restarts with each pass (defrag, free space consolidation, retrim). The text messages carry per-pass percentages. A scan of 40,000 files took under 0.6 s. | Show indeterminate progress for maintenance operations. |
 | `MSFT_PhysicalDisk.DeviceId` `"0"` matches `MSFT_Disk.Number` 0, with the same serial number. The NVMe SSD reports `MediaType = 4` (SSD) and `SpindleSpeed = 0`. | D5 confirmed for an internal NVMe disk. |
+
+## Reliability counters (disk-health-details, 2026-12-13)
+
+Command `reliability`, elevated. It read the internal NVMe SSD (Micron 2500, 512 GB) and a temporary 256 MB VHDX, online and offline. No USB stick was connected.
+
+| Finding | Consequence |
+|---|---|
+| `MSFT_PhysicalDisk` has **no `GetReliabilityCounter` method** (`0x80041002`, "method not found"). The counters come through the association `MSFT_PhysicalDiskToStorageReliabilityCounter`, which is what `Get-StorageReliabilityCounter` uses. `SELECT * FROM MSFT_StorageReliabilityCounter` returns 0 instances. | Read them with `EnumerateAssociatedInstances` from the physical disk. |
+| Unelevated, the read fails with "access denied". | Fine: WinParted runs elevated. Sample mode doesn't read them. |
+| One read takes 70 to 100 ms, and the second read isn't faster. | Fast enough to read on demand, but too slow for every snapshot (several disks, every 2 s for removable drives). |
+| NVMe SSD: `Temperature = 37`, `TemperatureMax = 83`, `Wear = 0`, and latencies (`ReadLatencyMax = 444`, `WriteLatencyMax = 90`, `FlushLatencyMax = 77`). `PowerOnHours`, all error counts, `StartStopCycleCount` and `ManufactureDate` are **null**. | On NVMe, Windows reports only temperature and wear. Powered-on time and errors are shown only for drives that report them, such as SATA drives. |
+| `TemperatureMax = 83` on the NVMe disk is a fixed threshold (the drive's warning temperature), not the highest temperature reached. | Don't show it as "highest temperature". |
+| VHDX: one counter object with `Temperature = 0`, `TemperatureMax = 0`, `Wear = 0`, `ReadLatencyMax = 0`, and everything else null. It is the same offline. | Zeros are placeholders: temperature 0 means not reported. `Wear = 0` can't be told apart from a new SSD, so wear is shown only for an SSD that isn't a virtual disk. |
+| The VHDX's `MSFT_PhysicalDisk.MediaType` is **4 (SSD)**. | Every virtual disk would be shown as "Virtual SSD". That contradicts the disk-inventory scenario "Media type unknown" (no media type for virtual disks). Ignore the media type for the Virtual bus. |
+| Offline disk: the counters read the same as online. | Health details work for offline disks too. |

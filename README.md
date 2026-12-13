@@ -15,7 +15,7 @@ A free, open-source disk and partition manager for Windows 11 with a modern, nat
 
 ## Features
 
-- **See your disks:** health, bus and media type (SSD or HDD) and partition style of every disk, a visual partition map, and used and free space per volume. Updates when you plug in or remove a drive.
+- **See your disks:** health (with the temperature, SSD remaining life, powered-on time and errors the drive reports), bus and media type (SSD or HDD) and partition style of every disk, a visual partition map, and used and free space per volume. Updates when you plug in or remove a drive.
 - **Disk operations:** initialize (GPT or MBR), bring online or take offline, clear disk, turn off read-only.
 - **Partition operations:** create (and format), delete, format, shrink and extend, change drive letter and label.
 - **Maintenance:** check a volume for errors and repair it (at the next restart for the Windows volume), optimize it (trim for SSDs, defragment for hard drives), and open it in File Explorer.

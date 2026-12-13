@@ -15,6 +15,8 @@ real disk code is written (tasks group 2 in `openspec/changes/archive/2026-11-12
 - `maintenance` checks, repairs, optimizes and deliberately corrupts **only its own temporary VHD/VHDX
   files** (the corruption is written into a detached disk file, never through Windows to a disk). Its
   media type section only reads.
+- `reliability` only reads the health counters of the real disks. The one change it makes is a
+  temporary VHDX of its own, which it takes offline and online again, then removes.
 - `events` optionally asks you to plug in and unplug a USB stick. Nothing is written to it.
 
 ## Running

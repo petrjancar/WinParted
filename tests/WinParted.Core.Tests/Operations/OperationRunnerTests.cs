@@ -40,6 +40,9 @@ internal sealed class FakeStorageProvider : IStorageProvider
 
     public Task<IReadOnlyList<uint>> GetSupportedClusterSizesAsync(PartitionId partition, FileSystemKind fileSystem, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<uint>>([4096]);
+
+    public Task<DiskReliability?> GetReliabilityAsync(DiskId disk, CancellationToken cancellationToken = default) =>
+        Task.FromResult<DiskReliability?>(null);
 }
 
 /// <summary>Task 8.1: single slot, re-verification, busy state and post-operation refresh.</summary>

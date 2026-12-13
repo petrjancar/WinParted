@@ -123,6 +123,16 @@ Shows properties of the selected item.
 
 **Disk** (no segment selected):
 - Everything in the header plus: unique ID / serial (shortened, copyable), sector size, location (e.g. "USB port"), number of partitions, total unallocated space.
+- **Health details** (added after the MVP), right after the Health row. These are only the values Windows reports for the drive, with no verdict of WinParted's own: the Health row (Windows' status) stays the only judgement.
+  - Temperature: "41 °C".
+  - Estimated remaining life: "97%" (SSDs only; the same figure as in Windows Settings › Disks & volumes).
+  - Powered on: "1,234 hours".
+  - Uncorrected read errors and Uncorrected write errors: counts, e.g. "0" or "2".
+  - A value the drive doesn't report has no row. NVMe drives usually report only temperature and remaining life.
+  - When the drive reports nothing (USB sticks, card readers, virtual disks), one row instead: "Health details: Not reported by this drive".
+  - The values are read when the disk is shown, which takes a moment. Until then the row reads "Health details: Reading…", and the rest of the panel is already there. They're read again on Refresh.
+  - If Windows can't read them: "Health details: Couldn't be read". There's no notification, and nothing else is affected.
+  - A drive without media (an empty card reader slot) shows no health details.
 - Copy buttons confirm in place: the icon turns into a check mark with the tooltip "Copied" for two seconds (announced to screen readers). No notification.
 
 ### 3.6 Actions area
