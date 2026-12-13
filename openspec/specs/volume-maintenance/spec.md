@@ -1,4 +1,10 @@
-## ADDED Requirements
+# volume-maintenance Specification
+
+## Purpose
+
+Everyday care of a volume without leaving WinParted: checking it for errors and repairing it, optimizing it (trim or defragment, as Windows chooses for the drive) and opening it in File Explorer, using only what Windows supports and saying plainly what can't be stopped or undone.
+
+## Requirements
 
 ### Requirement: Maintenance actions
 For a selected partition the system SHALL offer, in a Maintenance group of the actions area, Check for errors, Optimize and Open in File Explorer, following the same availability, reason and protection rules as the other partition actions unless a requirement below says otherwise.
