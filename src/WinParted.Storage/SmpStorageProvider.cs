@@ -25,7 +25,7 @@ public sealed class SmpStorageProvider : IStorageProvider, IDisposable
     public Task<StorageSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default) =>
         Task.Run(() => SnapshotReader.Read(_smp), cancellationToken);
 
-    public Task ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress) =>
+    public Task<OperationOutput?> ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress) =>
         Task.Run(() => Execute(request, progress));
 
     public Task<SupportedSizeRange> GetSupportedSizeAsync(PartitionId partition, CancellationToken cancellationToken = default) =>
@@ -51,7 +51,7 @@ public sealed class SmpStorageProvider : IStorageProvider, IDisposable
 
     public void Dispose() => _session.Dispose();
 
-    private void Execute(OperationRequest request, IProgress<OperationProgress>? progress)
+    private OperationOutput? Execute(OperationRequest request, IProgress<OperationProgress>? progress)
     {
         switch (request)
         {
@@ -96,6 +96,19 @@ public sealed class SmpStorageProvider : IStorageProvider, IDisposable
                 SetDriveLetter(r.Partition.Partition, r.Letter);
                 break;
 
+            case CheckVolumeRequest r:
+                return Check(FindVolume(FindPartition(r.Partition.Partition)));
+
+            case RepairVolumeRequest r:
+                Repair(FindVolume(FindPartition(r.Partition.Partition)), r.AtRestart);
+                break;
+
+            case OptimizeVolumeRequest r:
+                // No flags: Windows picks trim, slab consolidation or defrag for the drive (design D2).
+                // Its percentages restart with each pass, so none are forwarded (D8).
+                _smp.Invoke(FindVolume(FindPartition(r.Partition.Partition)), "Optimize");
+                break;
+
             case SetLabelRequest r:
                 _smp.Invoke(FindVolume(FindPartition(r.Partition.Partition)), "SetFileSystemLabel",
                     ("FileSystemLabel", r.Label, CimType.String));
@@ -104,7 +117,44 @@ public sealed class SmpStorageProvider : IStorageProvider, IDisposable
             default:
                 throw new NotSupportedException($"Unknown operation {request.GetType().Name}.");
         }
+
+        return null;
     }
+
+    /// <summary>
+    /// NTFS: the online scan, which fixes what it can, then reads whether an offline repair is needed.
+    /// FAT32/exFAT: Scan does nothing there, so check and fix in one offline step (design D1, spike).
+    /// </summary>
+    private CheckResult Check(CimInstance volume)
+    {
+        var path = Smp.Str(volume, "Path") ?? "";
+        if (string.Equals(Smp.Str(volume, "FileSystem"), "NTFS", StringComparison.OrdinalIgnoreCase))
+        {
+            var scan = _smp.Invoke(volume, "Repair", ("Scan", true, CimType.Boolean));
+            return new CheckResult(CheckResult.FromScan(Output(scan), VolumeDirtyBit.IsDirty(path)));
+        }
+
+        var fix = _smp.Invoke(volume, "Repair", ("OfflineScanAndFix", true, CimType.Boolean));
+        return new CheckResult(CheckResult.FromOfflineFix(Output(fix)));
+    }
+
+    /// <summary>
+    /// OfflineScanAndFix (chkdsk /f) dismounts the volume and repairs it. SpotFix isn't used: it fixed
+    /// nothing in the spike. A volume Windows can't dismount is marked dirty for autochk instead.
+    /// </summary>
+    private void Repair(CimInstance volume, bool atRestart)
+    {
+        if (atRestart)
+        {
+            VolumeDirtyBit.Mark(Smp.Str(volume, "Path") ?? throw new InvalidOperationException("The volume has no path."));
+            return;
+        }
+
+        _smp.Invoke(volume, "Repair", ("OfflineScanAndFix", true, CimType.Boolean));
+    }
+
+    private static uint? Output(CimMethodResult result) =>
+        result.OutParameters["Output"]?.Value is { } v ? Convert.ToUInt32(v, System.Globalization.CultureInfo.InvariantCulture) : null;
 
     private void CreatePartition(CreatePartitionRequest r, IProgress<OperationProgress>? progress)
     {

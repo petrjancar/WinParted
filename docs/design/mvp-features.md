@@ -72,7 +72,7 @@ One entry per disk, showing:
 
 - **Disk number** ("Disk 0") and **friendly name** ("Samsung SSD 980 PRO 1TB").
 - **Total size**.
-- **Bus type** as a short tag or icon: NVMe, SATA, USB, SD, Virtual (VHD/VHDX), Other.
+- **Bus type** as a short tag or icon: NVMe, SATA, USB, SD, Virtual (VHD/VHDX), Other. When Windows reports the media type, it follows the bus: "NVMe SSD", "SATA HDD" (added after the MVP, used by Optimize). When Windows doesn't report it (many USB sticks, virtual disks), only the bus is shown.
 - **Partition style**: GPT, MBR or "Not initialized".
 - A small **overview of the layout** (a mini partition bar) is recommended so users can tell disks apart at a glance.
 - **Status indicators** (icon + text, see section 4): System disk, Offline, Read-only, Health warning, Managed by Windows (dynamic / Storage Spaces), Busy (operation running).
@@ -132,7 +132,7 @@ The actions available for the current selection, grouped logically. Disabled act
 | Selection | Actions |
 |---|---|
 | Disk | Initialize, Bring online / Take offline, Clear disk |
-| Partition | Format, Delete, Shrink, Extend, Change drive letter, Change label |
+| Partition | Format, Delete, Shrink, Extend, Change drive letter, Change label; **Maintenance** group (added after the MVP): Check for errors, Optimize, Open in File Explorer |
 | Unallocated region | Create partition |
 
 ### 3.7 Refresh
@@ -339,6 +339,46 @@ All modifying operations use a dialog (ContentDialog or similar). Common rules:
 - Success notification: "Disk 4 is no longer read-only."
 - Still read-only afterwards (lock switch, write-protected hardware, disk image attached read-only, Windows policy): the operation's error (section 8) with the message in 8.1. The disk keeps its Read-only badge.
 
+### 6.13 Maintenance (added after the MVP)
+
+Check for errors, Optimize and Open in File Explorer form a **Maintenance** group in the partition actions. None of them erases data, so their dialogs use the non-destructive style and Enter confirms. Windows can't stop any of these operations once they've started (spike), so there's no Stop button, and progress is indeterminate: Windows' own percentages restart with each pass.
+
+**Check for errors** (NTFS, FAT32, exFAT; ReFS disabled, see 7.3)
+
+- Title: "Check Data (D:) for errors?" Primary: **Check**.
+- NTFS body: "Data (D:) stays usable while Windows checks it. Windows fixes the errors it can right away. On a large volume this can take a while."
+- FAT32/exFAT body: "Windows checks STICK (E:) and fixes any errors in one step. STICK (E:) is unavailable while it runs, which can take a while on a large volume." Followed by the programs warning used by Format and Delete: "Programs using STICK (E:) will lose access to it and may lose unsaved work. Close them first."
+- Progress: "Checking Data (D:)".
+- Results (notification): "No errors found on Data (D:)." / "Errors were found on Data (D:) and fixed."
+- Errors left that need the volume offline (NTFS): a dialog instead of the notification.
+  - Title: "Windows found errors on Data (D:)"
+  - Body: "Windows fixed what it could, but some errors can only be repaired while Data (D:) is offline. Nothing else has been changed."
+  - Buttons: **Repair now** (primary) and **Not now**. Not now shows the notification "Windows found errors on Data (D:) that still need a repair. Use Check for errors again when you're ready to repair them."
+
+**Repair** (only reached from "Windows found errors")
+
+- Title: "Repair Data (D:)?" Primary: **Repair**.
+- Body: "Data (D:) is unavailable while Windows repairs it. On a large volume this can take a while, and it can't be stopped once it has started." Plus the programs warning.
+- Progress: "Repairing Data (D:)". Success: "Windows repaired Data (D:)."
+- The Windows volume and a volume with the pagefile can't be taken offline, so they're repaired at the next restart:
+  - Title: "Repair C: at the next restart?" Primary: **Repair at restart**.
+  - Body: "Windows can't repair C: while it's running. It will repair C: the next time the computer restarts, before Windows starts. The restart takes longer than usual."
+  - Progress: "Scheduling a repair of C:". Success: "Windows will repair C: the next time the computer restarts. Restart when it suits you."
+
+**Optimize** (NTFS and ReFS; FAT32 and exFAT disabled, see 7.3)
+
+- Title: "Optimize Data (D:)?" Primary: **Optimize**. Windows chooses the method. The body says which one, from the disk's media type:
+  - SSD: "Windows will trim C:, which tells the SSD which blocks are no longer in use. C: stays usable, and it usually takes under a minute."
+  - Hard drive: "Windows will defragment Data (D:). Data (D:) stays usable, but it can take a long time and can't be stopped once it has started."
+  - Virtual disk: "Windows will trim Scratch, which can make the virtual disk file smaller. Scratch stays usable."
+  - Unknown: "Windows will optimize BACKUP (E:) with the method that suits the drive. BACKUP (E:) stays usable, but on a hard drive it can take a long time and can't be stopped once it has started."
+- Progress: "Optimizing Data (D:)". Success: "Data (D:) was optimized."
+
+**Open in File Explorer**
+
+- No dialog: opens the volume's drive letter in File Explorer, which runs without administrator rights.
+- Stays available while another operation runs and on a read-only disk, because it changes nothing.
+
 ---
 
 ## 7. Disabled-action reasons (copy)
@@ -388,6 +428,10 @@ Wording can be polished, but each reason must name the **specific obstacle** and
 | Label/letter on unformatted | "Format this partition first." |
 | FAT32 option on > 32 GB | "WinParted formats FAT32 up to 32 GB, like Windows does. Use exFAT for larger drives." |
 | No free drive letters | "All drive letters are in use." |
+| Check for errors on ReFS | "ReFS checks and repairs itself, so Windows offers no manual check." |
+| Check for errors on another file system (e.g. UDF) | "Windows can't check {FS} volumes for errors." |
+| Optimize on FAT32/exFAT | "Windows can optimize only NTFS and ReFS volumes here. This volume is {FS}." |
+| Open in File Explorer without a drive letter | "This volume has no drive letter. Use Change drive letter to give it one." |
 
 ---
 
@@ -395,7 +439,7 @@ Wording can be polished, but each reason must name the **specific obstacle** and
 
 - **Immediate:** after confirmation the operation starts at once. There is no queue.
 - **One at a time:** while running, all modifying actions everywhere are disabled ("Another operation is in progress."). Browsing, selecting and viewing details keep working.
-- **Progress:** show "{Action} {target}", e.g. "Formatting Data (D:)", "Shrinking C:", with a percentage when Windows reports one and an indeterminate indicator otherwise. The affected disk and segment show a busy state.
+- **Progress:** show "{Action} {target}", e.g. "Formatting Data (D:)", "Shrinking C:", with a percentage when Windows reports one and an indeterminate indicator otherwise. Maintenance (section 6.13) is always indeterminate. The affected disk and segment show a busy state.
 - **Success:** layout refreshes; short notification, e.g. "Data (D:) was formatted as NTFS."
 - **Failure:** a notification or dialog with:
   1. what happened, in plain language
@@ -416,6 +460,7 @@ Wording can be polished, but each reason must name the **specific obstacle** and
 | Partition created, format failed | "The partition was created, but formatting failed. It's shown as Unformatted. You can try formatting it again." |
 | Change drive letter: the new letter was taken in the meantime | "Drive letter X: is already in use by another drive. Nothing was changed. The volume is still E:." What you can do: "Choose another letter." |
 | Create partition: the chosen letter was taken in the meantime | "The partition was created and formatted, but drive letter F: is already in use by another drive." Was anything changed: "Yes. The partition was created and formatted, without a drive letter." What you can do: "Use Change drive letter to give it a letter." |
+| Optimize refused by Windows | "Windows couldn't optimize this volume. Nothing was changed." |
 | Unknown error | "Something went wrong and Windows didn't say why. Check Technical details. The disk may have been partly changed. Refresh to see its current state." |
 
 ---
@@ -472,7 +517,7 @@ Wording can be polished, but each reason must name the **specific obstacle** and
 
 ## 11. Out of scope for MVP (don't design)
 
-- Check & repair (chkdsk), defragment/optimize.
+- Check & repair (chkdsk), defragment/optimize. *(Added after the MVP, section 6.13.)*
 - Moving or copying partitions; resizing from the left.
 - A pending-operations queue / "Apply" step.
 - Converting between MBR and GPT without data loss.
@@ -482,7 +527,7 @@ Wording can be polished, but each reason must name the **specific obstacle** and
 
 An **About** entry (version, MIT license, GitHub link) is in scope but can be minimal.
 
-Update checks and the extended About dialog came after the MVP: see [installer-and-updates.md](installer-and-updates.md). So did Turn off read-only (section 6.12).
+Update checks and the extended About dialog came after the MVP: see [installer-and-updates.md](installer-and-updates.md). So did Turn off read-only (section 6.12) and the maintenance actions (section 6.13).
 
 ---
 

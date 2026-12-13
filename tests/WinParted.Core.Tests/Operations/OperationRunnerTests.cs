@@ -16,19 +16,23 @@ internal sealed class FakeStorageProvider : IStorageProvider
 
     public Func<OperationRequest, Task>? OnExecute { get; set; }
 
+    public OperationOutput? Output { get; set; }
+
     public Task<StorageSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default)
     {
         Reads++;
         return Task.FromResult(Current);
     }
 
-    public async Task ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress)
+    public async Task<OperationOutput?> ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress)
     {
         Executed.Add(request);
         if (OnExecute is not null)
         {
             await OnExecute(request);
         }
+
+        return Output;
     }
 
     public Task<SupportedSizeRange> GetSupportedSizeAsync(PartitionId partition, CancellationToken cancellationToken = default) =>
@@ -73,6 +77,47 @@ public class OperationRunnerTests
         Assert.Same(cleared, result.Snapshot);
         Assert.Equal(2, provider.Reads);
         Assert.False(runner.IsBusy);
+    }
+
+    [Theory]
+    [InlineData(CheckOutcome.NoErrors)]
+    [InlineData(CheckOutcome.ErrorsFixed)]
+    [InlineData(CheckOutcome.ErrorsNeedRepair)]
+    public async Task Check_result_reaches_the_caller(CheckOutcome outcome)
+    {
+        // change volume-maintenance, design D4
+        var (provider, runner, usb) = Setup();
+        var target = new PartitionTarget(usb.Partitions[0].Id);
+        provider.Output = new CheckResult(outcome);
+
+        var result = await runner.RunAsync(new CheckVolumeRequest(target, TargetFingerprint.Of(provider.Current, target)!));
+
+        Assert.Equal(OperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(new CheckResult(outcome), result.Output);
+    }
+
+    [Fact]
+    public async Task Other_operations_return_no_output()
+    {
+        var (provider, runner, usb) = Setup();
+
+        var result = await runner.RunAsync(Clear(provider.Current, usb));
+
+        Assert.Null(result.Output);
+    }
+
+    [Fact]
+    public async Task Failed_check_has_no_output()
+    {
+        var (provider, runner, usb) = Setup();
+        var target = new PartitionTarget(usb.Partitions[0].Id);
+        provider.Output = new CheckResult(CheckOutcome.NoErrors);
+        provider.OnExecute = _ => throw new StorageOperationException(new StorageError("failed", MayHaveChanged: false));
+
+        var result = await runner.RunAsync(new CheckVolumeRequest(target, TargetFingerprint.Of(provider.Current, target)!));
+
+        Assert.Equal(OperationOutcome.Failed, result.Outcome);
+        Assert.Null(result.Output);
     }
 
     [Fact]

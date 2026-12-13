@@ -78,6 +78,30 @@ public sealed record SetDriveLetterRequest(PartitionTarget Partition, TargetFing
     public override ActionKind Kind => ActionKind.ChangeDriveLetter;
 }
 
+/// <summary>Check for errors (change volume-maintenance, design D1).</summary>
+public sealed record CheckVolumeRequest(PartitionTarget Partition, TargetFingerprint Fingerprint)
+    : OperationRequest(Partition, Fingerprint)
+{
+    public override ActionKind Kind => ActionKind.CheckVolume;
+}
+
+/// <summary>Repairs a volume offline, or, when <paramref name="AtRestart"/>, marks it for repair at the next restart (design D1).</summary>
+public sealed record RepairVolumeRequest(PartitionTarget Partition, TargetFingerprint Fingerprint, bool AtRestart)
+    : OperationRequest(Partition, Fingerprint)
+{
+    public override ActionKind Kind => ActionKind.RepairVolume;
+
+    /// <summary>Windows can't take the Windows volume or a pagefile volume offline, so they're repaired at restart.</summary>
+    public static bool NeedsRestart(Volume volume) => volume.IsWindowsVolume || volume.HasPagefileOrDump != false;
+}
+
+/// <summary>Optimize with Windows' default method for the drive (design D2).</summary>
+public sealed record OptimizeVolumeRequest(PartitionTarget Partition, TargetFingerprint Fingerprint)
+    : OperationRequest(Partition, Fingerprint)
+{
+    public override ActionKind Kind => ActionKind.OptimizeVolume;
+}
+
 public sealed record SetLabelRequest(PartitionTarget Partition, TargetFingerprint Fingerprint, string Label)
     : OperationRequest(Partition, Fingerprint)
 {

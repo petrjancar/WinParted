@@ -5,6 +5,8 @@
     <TargetFramework>$(WinPartedWindowsTfm)</TargetFramework>
     <SupportedOSPlatformVersion>$(WinPartedMinWindows)</SupportedOSPlatformVersion>
     <RootNamespace>WinParted.Storage</RootNamespace>
+    <!-- LibraryImport (VolumeDirtyBit) generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

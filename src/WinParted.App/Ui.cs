@@ -120,6 +120,27 @@ public static class Ui
         _ => InfoBarSeverity.Informational,
     };
 
+    /// <summary>
+    /// Opens a drive in File Explorer. Started through explorer.exe without the shell, so it runs in the
+    /// user's existing unelevated Explorer, not as administrator (change volume-maintenance, D7).
+    /// </summary>
+    public static void OpenInExplorer(char letter)
+    {
+        if (!char.IsAsciiLetter(letter))
+        {
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"{char.ToUpperInvariant(letter)}:\\") { UseShellExecute = false });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            App.Log($"Couldn't open {letter}: in File Explorer: {ex.Message}");
+        }
+    }
+
     public static string ActionGlyph(Core.Actions.ActionKind kind) => kind switch
     {
         Core.Actions.ActionKind.Initialize => "",
@@ -133,6 +154,9 @@ public static class Ui
         Core.Actions.ActionKind.ExtendVolume => "",
         Core.Actions.ActionKind.ChangeDriveLetter => "",
         Core.Actions.ActionKind.ChangeLabel => "",
+        Core.Actions.ActionKind.CheckVolume or Core.Actions.ActionKind.RepairVolume => "\uE9D5",
+        Core.Actions.ActionKind.OptimizeVolume => "\uE9F5",
+        Core.Actions.ActionKind.OpenInExplorer => "\uEC50",
         _ => "",
     };
 }

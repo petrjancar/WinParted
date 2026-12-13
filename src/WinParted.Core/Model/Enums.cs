@@ -17,6 +17,15 @@ public enum BusType
     Other,
 }
 
+/// <summary>The storage medium, as Windows reports it (MSFT_PhysicalDisk.MediaType).</summary>
+public enum MediaType
+{
+    /// <summary>Not reported, for example by many USB sticks and virtual disks. Nothing is shown.</summary>
+    Unknown,
+    Hdd,
+    Ssd,
+}
+
 public enum PartitionStyle
 {
     Uninitialized,

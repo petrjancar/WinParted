@@ -469,15 +469,102 @@ public sealed class LabelDialogModel(StorageSnapshot snapshot, Partition partiti
     public OperationRequest Request(string label) => new SetLabelRequest((PartitionTarget)Target, Fingerprint, label);
 }
 
+// ----- Maintenance (change volume-maintenance) ----------------------------------------------------
+
+/// <summary>Check for errors (design D1, D8): online on NTFS, check-and-fix with the volume offline on FAT32/exFAT.</summary>
+public sealed class CheckDialogModel(StorageSnapshot snapshot, Partition partition)
+    : DialogModel(snapshot, new PartitionTarget(partition.Id))
+{
+    public Partition Partition { get; } = partition;
+
+    /// <summary>FAT32 and exFAT are checked and fixed in one step that takes the volume offline.</summary>
+    public bool TakesVolumeOffline => CheckResult.CheckTakesVolumeOffline(Partition.Volume?.FileSystem ?? FileSystemKind.Ntfs);
+
+    public override string Title => Dialogs.F("Dlg.Check.Title", Dialogs.Name(Partition));
+
+    public override string PrimaryText => Dialogs.T("Dlg.Check.Primary");
+
+    public string Body => Dialogs.F(TakesVolumeOffline ? "Dlg.Check.BodyOffline" : "Dlg.Check.BodyOnline", Dialogs.Name(Partition));
+
+    /// <summary>Programs lose access only when the check takes the volume offline.</summary>
+    public string? ProgramsWarning => TakesVolumeOffline ? Dialogs.F("Dlg.ProgramsWarning", Dialogs.Name(Partition)) : null;
+
+    public OperationRequest Request() => new CheckVolumeRequest((PartitionTarget)Target, Fingerprint);
+}
+
+/// <summary>Shown after a check found errors that need the volume offline: Repair now or Not now.</summary>
+public sealed class CheckFoundErrorsDialogModel(StorageSnapshot snapshot, Partition partition)
+    : DialogModel(snapshot, new PartitionTarget(partition.Id))
+{
+    public override string Title => Dialogs.F("Dlg.FoundErrors.Title", Dialogs.Name(partition));
+
+    public override string PrimaryText => Dialogs.T("Dlg.FoundErrors.Primary");
+
+    public string CloseText => Dialogs.T("Dlg.FoundErrors.Close");
+
+    public string Body => Dialogs.F("Dlg.FoundErrors.Body", Dialogs.Name(partition));
+
+    /// <summary>The message shown when the user chooses Not now.</summary>
+    public string NotNowMessage => Dialogs.F("Done.CheckVolume.ErrorsNeedRepair", Dialogs.Name(partition));
+}
+
+/// <summary>Repair now, or at the next restart for a volume Windows can't take offline (design D1).</summary>
+public sealed class RepairDialogModel(StorageSnapshot snapshot, Partition partition)
+    : DialogModel(snapshot, new PartitionTarget(partition.Id))
+{
+    public Partition Partition { get; } = partition;
+
+    public bool AtRestart => Partition.Volume is { } v && RepairVolumeRequest.NeedsRestart(v);
+
+    public override string Title => Dialogs.F(AtRestart ? "Dlg.Repair.TitleAtRestart" : "Dlg.Repair.Title", Dialogs.Name(Partition));
+
+    public override string PrimaryText => Dialogs.T(AtRestart ? "Dlg.Repair.PrimaryAtRestart" : "Dlg.Repair.Primary");
+
+    public string Body => Dialogs.F(AtRestart ? "Dlg.Repair.BodyAtRestart" : "Dlg.Repair.Body", Dialogs.Name(Partition));
+
+    public string? ProgramsWarning => AtRestart ? null : Dialogs.F("Dlg.ProgramsWarning", Dialogs.Name(Partition));
+
+    public OperationRequest Request() => new RepairVolumeRequest((PartitionTarget)Target, Fingerprint, AtRestart);
+}
+
+/// <summary>Optimize (design D2): the wording says which method Windows will use for this drive.</summary>
+public sealed class OptimizeDialogModel(StorageSnapshot snapshot, Partition partition, Disk disk)
+    : DialogModel(snapshot, new PartitionTarget(partition.Id))
+{
+    public override string Title => Dialogs.F("Dlg.Optimize.Title", Dialogs.Name(partition));
+
+    public override string PrimaryText => Dialogs.T("Dlg.Optimize.Primary");
+
+    public string Body => Dialogs.F(BodyKey, Dialogs.Name(partition));
+
+    private string BodyKey => disk.Bus == BusType.Virtual ? "Dlg.Optimize.BodyVirtual" : disk.MediaType switch
+    {
+        MediaType.Ssd => "Dlg.Optimize.BodySsd",
+        MediaType.Hdd => "Dlg.Optimize.BodyHdd",
+        _ => "Dlg.Optimize.BodyUnknown",
+    };
+
+    public OperationRequest Request() => new OptimizeVolumeRequest((PartitionTarget)Target, Fingerprint);
+}
+
 // ----- Running and results ------------------------------------------------------------------------
 
 /// <summary>Texts while an operation runs and after it ends (mvp-features.md section 8).</summary>
 public static class OperationTexts
 {
-    public static string Busy(StorageSnapshot snapshot, OperationRequest request) =>
-        Dialogs.F($"Busy.{request.Kind}", Subject(snapshot, request));
+    public static string Busy(StorageSnapshot snapshot, OperationRequest request) => request is RepairVolumeRequest { AtRestart: true }
+        ? Dialogs.F("Busy.RepairVolume.AtRestart", Subject(snapshot, request))
+        : Dialogs.F($"Busy.{request.Kind}", Subject(snapshot, request));
 
-    public static string Done(StorageSnapshot before, OperationRequest request) => request switch
+    /// <summary>The success message; a check's message depends on what it found (design D4).</summary>
+    public static string Done(StorageSnapshot before, OperationRequest request, OperationOutput? output = null) => (request, output) switch
+    {
+        (CheckVolumeRequest, CheckResult r) => Dialogs.F($"Done.CheckVolume.{r.Outcome}", Subject(before, request)),
+        (RepairVolumeRequest { AtRestart: true }, _) => Dialogs.F("Done.RepairVolume.AtRestart", Subject(before, request)),
+        _ => Done(before, request),
+    };
+
+    private static string Done(StorageSnapshot before, OperationRequest request) => request switch
     {
         InitializeDiskRequest r => Dialogs.F("Done.Initialize", DiskNumber(before, r.Target), Presenter.Style(r.Style)),
         FormatVolumeRequest r => Dialogs.F("Done.FormatVolume", Subject(before, request), Texts.FileSystem(r.Options.FileSystem)),

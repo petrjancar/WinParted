@@ -90,6 +90,29 @@ public sealed class DialogService(Func<XamlRoot> xamlRoot)
         return await RunAsync(dialog, model) ? model.Request() : null;
     }
 
+    // ----- Maintenance (mvp-features.md 6.13) --------------------------------------------------
+
+    public async Task<OperationRequest?> CheckAsync(CheckDialogModel model) =>
+        await ShowAsync(model, Maintenance(model.Body, model.ProgramsWarning)) ? model.Request() : null;
+
+    /// <summary>Windows found errors that need the volume offline: true for Repair now, false for Not now.</summary>
+    public async Task<bool> FoundErrorsAsync(CheckFoundErrorsDialogModel model)
+    {
+        var dialog = Dialog(model, Panel(Body(model.Body)));
+        dialog.CloseButtonText = model.CloseText;
+        return await RunAsync(dialog, model);
+    }
+
+    public async Task<OperationRequest?> RepairAsync(RepairDialogModel model) =>
+        await ShowAsync(model, Maintenance(model.Body, model.ProgramsWarning)) ? model.Request() : null;
+
+    public async Task<OperationRequest?> OptimizeAsync(OptimizeDialogModel model) =>
+        await ShowAsync(model, Maintenance(model.Body, null)) ? model.Request() : null;
+
+    private static StackPanel Maintenance(string body, string? programsWarning) => programsWarning is null
+        ? Panel(Body(body))
+        : Panel(Body(body), Bar(programsWarning, InfoBarSeverity.Warning));
+
     // ----- Partition dialogs ------------------------------------------------------------------
 
     public async Task<OperationRequest?> CreateAsync(CreateDialogModel model, SystemFacts facts)

@@ -12,6 +12,9 @@ real disk code is written (tasks group 2 in `openspec/changes/archive/2026-11-12
   them. Before every change the tool re-reads the disk and refuses anything that isn't a
   file-backed virtual disk of the expected size, or that holds Windows.
 - The 64 GB test disk is sparse: it uses almost no real disk space.
+- `maintenance` checks, repairs, optimizes and deliberately corrupts **only its own temporary VHD/VHDX
+  files** (the corruption is written into a detached disk file, never through Windows to a disk). Its
+  media type section only reads.
 - `events` optionally asks you to plug in and unplug a USB stick. Nothing is written to it.
 
 ## Running
