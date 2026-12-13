@@ -189,7 +189,7 @@ public sealed class DialogService(Func<XamlRoot> xamlRoot)
 
     public async Task<OperationRequest?> DeleteAsync(DeleteDialogModel model)
     {
-        var content = Panel(SegmentStrip([model.Segment]), Body(model.Body));
+        var content = Panel(SegmentStrip((SegmentView[])[model.Segment]), Body(model.Body));
         if (model.Note is { } note)
         {
             content.Children.Add(model.Partition.Content == PartitionContent.Foreign ? Caption(note) : Body(note));
