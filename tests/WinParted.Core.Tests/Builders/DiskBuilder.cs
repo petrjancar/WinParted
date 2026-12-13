@@ -30,6 +30,8 @@ public sealed class DiskBuilder
 
     public BusType Bus { get; set; } = BusType.Sata;
 
+    public MediaType MediaType { get; set; }
+
     public bool IsSystem { get; set; }
 
     public bool IsBoot { get; set; }
@@ -106,6 +108,7 @@ public sealed class DiskBuilder
         FriendlyName = FriendlyName,
         Size = totalSize ?? _cursor + MB,
         Bus = Bus,
+        MediaType = MediaType,
         Style = Style,
         IsSystem = IsSystem,
         IsBoot = IsBoot,

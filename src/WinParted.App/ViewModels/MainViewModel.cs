@@ -166,8 +166,11 @@ public sealed partial class MainViewModel(IStorageProvider provider, bool isSamp
         RaiseStateChanged();
         switch (result.Outcome)
         {
+            case OperationOutcome.Succeeded when result.Output is CheckResult { Outcome: CheckOutcome.ErrorsNeedRepair }:
+                // The window asks Repair now / Not now instead (spec volume-maintenance).
+                break;
             case OperationOutcome.Succeeded:
-                ShowDone(before, request);
+                ShowDone(before, request, result.Output);
                 break;
             case OperationOutcome.TargetChanged:
             case OperationOutcome.Rejected:
@@ -179,9 +182,9 @@ public sealed partial class MainViewModel(IStorageProvider provider, bool isSamp
         return result;
     }
 
-    private void ShowDone(StorageSnapshot before, OperationRequest request)
+    private void ShowDone(StorageSnapshot before, OperationRequest request, OperationOutput? output)
     {
-        var message = OperationTexts.Done(before, request);
+        var message = OperationTexts.Done(before, request, output);
         if (request is ClearDiskRequest clear && _snapshot.FindDisk(clear.Disk.Disk) is { } cleared)
         {
             // Spec disk-operations "Clear then initialize": Initialize now, or Create partition on

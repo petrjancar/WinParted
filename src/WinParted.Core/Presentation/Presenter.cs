@@ -24,6 +24,9 @@ public static class Presenter
         (ActionKind.ExtendVolume, "Ui.Group.Size"),
         (ActionKind.ChangeDriveLetter, "Ui.Group.NameAndLetter"),
         (ActionKind.ChangeLabel, "Ui.Group.NameAndLetter"),
+        (ActionKind.CheckVolume, "Ui.Group.Maintenance"),
+        (ActionKind.OptimizeVolume, "Ui.Group.Maintenance"),
+        (ActionKind.OpenInExplorer, "Ui.Group.Maintenance"),
     ];
 
     // ----- Disks ---------------------------------------------------------------------------------
@@ -75,7 +78,7 @@ public static class Presenter
         var header = ImmutableArray.CreateBuilder<Chip>();
         header.AddRange(chips.Where(c => c.Icon is ChipIcon.Lock && c.Text == T("Ui.Chip.SystemDisk")));
         header.Add(new Chip(SizeFormatter.Format(disk.Size), ChipTone.Neutral, ChipIcon.Drive));
-        header.Add(new Chip(Bus(disk.Bus), ChipTone.Neutral, BusIcon(disk.Bus)));
+        header.Add(new Chip(BusAndMedia(disk), ChipTone.Neutral, BusIcon(disk.Bus)));
         header.Add(new Chip(Style(disk.Style), ChipTone.Neutral, ChipIcon.PartitionStyle));
         header.Add(disk.IsOffline
             ? new Chip(T("Ui.Chip.Offline"), ChipTone.Warning, ChipIcon.Power)
@@ -88,9 +91,9 @@ public static class Presenter
         }
 
         var title = F("Ui.DiskTitle", disk.Number);
-        var meta = $"{Bus(disk.Bus)} · {Style(disk.Style)}";
+        var meta = $"{BusAndMedia(disk)} · {Style(disk.Style)}";
         var state = disk.IsOffline ? DiskState.Offline : disk.Style == PartitionStyle.Uninitialized ? DiskState.NotInitialized : DiskState.Normal;
-        var automation = string.Join(", ", new[] { title, disk.FriendlyName, SizeFormatter.Format(disk.Size), Bus(disk.Bus), Style(disk.Style) }
+        var automation = string.Join(", ", new[] { title, disk.FriendlyName, SizeFormatter.Format(disk.Size), BusAndMedia(disk), Style(disk.Style) }
             .Concat(chips.Select(c => c.Text)));
 
         return new DiskView(
@@ -98,7 +101,7 @@ public static class Presenter
             title,
             disk.FriendlyName,
             SizeFormatter.Format(disk.Size),
-            Bus(disk.Bus),
+            BusAndMedia(disk),
             Style(disk.Style),
             meta,
             BusIcon(disk.Bus),
@@ -487,6 +490,11 @@ public static class Presenter
     // ----- Helpers -------------------------------------------------------------------------------
 
     public static string Bus(BusType bus) => T($"Ui.Bus.{bus}");
+
+    /// <summary>The bus with the media type when Windows reports one, e.g. "NVMe SSD" (change volume-maintenance, D5).</summary>
+    public static string BusAndMedia(Disk disk) => disk.MediaType == MediaType.Unknown
+        ? Bus(disk.Bus)
+        : F("Ui.BusWithMedia", Bus(disk.Bus), T($"Ui.Media.{disk.MediaType}"));
 
     public static string Style(PartitionStyle style) => T($"Ui.Style.{style}");
 

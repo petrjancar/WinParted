@@ -102,7 +102,7 @@ public sealed class LayoutBar : UserControl
         }
 
         var (widths, notToScale) = SegmentWidths.Compute(
-            [.. items.Select(s => s.Size)], [.. items.Select(s => s.Kind == SegmentKind.Unallocated)], ActualWidth, Gap);
+            (ulong[])[.. items.Select(s => s.Size)], (bool[])[.. items.Select(s => s.Kind == SegmentKind.Unallocated)], ActualWidth, Gap);
         var selected = SelectedSegment as SegmentRef;
         var selectedIndex = items.ToList().FindIndex(s => Equals(s.Ref, selected));
 

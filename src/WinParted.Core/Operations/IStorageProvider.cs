@@ -12,10 +12,11 @@ public interface IStorageProvider
     Task<StorageSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Executes the operation. Throws <see cref="StorageOperationException"/> when Windows reports
-    /// a failure. Operations can't be cancelled once started, so no cancellation token is taken.
+    /// Executes the operation and returns what it found, if anything (only Check for errors does).
+    /// Throws <see cref="StorageOperationException"/> when Windows reports a failure. Operations
+    /// can't be cancelled once started, so no cancellation token is taken.
     /// </summary>
-    Task ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress);
+    Task<OperationOutput?> ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress);
 
     /// <summary>
     /// The size range Windows allows for resizing this partition. Can take tens of seconds on a

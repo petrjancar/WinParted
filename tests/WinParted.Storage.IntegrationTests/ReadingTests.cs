@@ -60,6 +60,28 @@ public class SystemDiskTests
             Assert.All(disk.Layout, s => Assert.True(s.End <= disk.Size));
         }
     }
+
+    [Fact]
+    public async Task Media_type_matches_the_physical_disk_with_the_same_number()
+    {
+        // change volume-maintenance, design D5
+        using var provider = new SmpStorageProvider();
+        var snapshot = await provider.ReadSnapshotAsync();
+        using var session = Microsoft.Management.Infrastructure.CimSession.Create(null);
+        var physical = session.QueryInstances(@"root\Microsoft\Windows\Storage", "WQL", "SELECT * FROM MSFT_PhysicalDisk")
+            .ToDictionary(pd => pd.CimInstanceProperties["DeviceId"].Value as string ?? "", pd => Convert.ToUInt16(pd.CimInstanceProperties["MediaType"].Value ?? 0));
+
+        foreach (var disk in snapshot.Disks)
+        {
+            var expected = physical.TryGetValue(disk.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), out var code)
+                ? code switch { 3 => MediaType.Hdd, 4 => MediaType.Ssd, _ => MediaType.Unknown }
+                : MediaType.Unknown;
+            Assert.Equal(expected, disk.MediaType);
+        }
+
+        var system = snapshot.Disks.Single(d => d.IsBoot || d.Partitions.Any(p => p.Volume?.IsWindowsVolume == true));
+        Assert.NotEqual(MediaType.Unknown, system.MediaType);
+    }
 }
 
 /// <summary>Task 7.3: the fixture's guard never lets a request reach another disk.</summary>

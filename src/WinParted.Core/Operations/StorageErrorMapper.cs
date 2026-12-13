@@ -19,6 +19,7 @@ public enum StorageErrorKind
     CreatedButFormatFailed,
     DriveLetterInUse,
     CreatedButLetterFailed,
+    OptimizeFailed,
     Unknown,
 }
 
@@ -31,6 +32,9 @@ public static class StorageErrorMapper
     public static StorageErrorKind Classify(uint code, string? method = null, bool fullFormat = false) => code switch
     {
         1 when method == "Format" && fullFormat => StorageErrorKind.FullFormatNotSupported,
+
+        // Spike: 4 on FAT32 and 43025 on exFAT (change volume-maintenance, D2). Optimize fails before it changes anything.
+        _ when method == "Optimize" => StorageErrorKind.OptimizeFailed,
         1 => StorageErrorKind.NotSupported,
         5 => StorageErrorKind.InvalidParameter,
         4097 => StorageErrorKind.SizeNotSupported,

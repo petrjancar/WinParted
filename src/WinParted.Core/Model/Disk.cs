@@ -25,6 +25,8 @@ public sealed class Disk
 
     public BusType Bus { get; init; }
 
+    public MediaType MediaType { get; init; }
+
     public PartitionStyle Style { get; init; }
 
     public bool IsOffline { get; init; }

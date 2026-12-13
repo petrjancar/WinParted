@@ -52,11 +52,12 @@ public sealed class TestVhd : IDisposable
     public DateTime AttachedAt { get; private set; }
 
     /// <param name="attachReadOnly">Attach the image read-only: Windows then reports the disk as read-only.</param>
-    public static TestVhd Create(string name, int sizeMb, SmpStorageProvider provider, bool attachReadOnly = false)
+    /// <param name="fixedVhd">A fixed-size .vhd: a raw image plus a footer, so disk offsets are file offsets (for <see cref="EditDetached"/>).</param>
+    public static TestVhd Create(string name, int sizeMb, SmpStorageProvider provider, bool attachReadOnly = false, bool fixedVhd = false)
     {
         Directory.CreateDirectory(Folder);
-        var path = Path.Combine(Folder, $"{name}-{Guid.NewGuid():N}.vhdx");
-        RunDiskpart($"create vdisk file=\"{path}\" maximum={sizeMb} type=expandable\nattach vdisk{(attachReadOnly ? " readonly" : "")}\n");
+        var path = Path.Combine(Folder, $"{name}-{Guid.NewGuid():N}.{(fixedVhd ? "vhd" : "vhdx")}");
+        RunDiskpart($"create vdisk file=\"{path}\" maximum={sizeMb} type={(fixedVhd ? "fixed" : "expandable")}\nattach vdisk{(attachReadOnly ? " readonly" : "")}\n");
         var vhd = new TestVhd(path, sizeMb, provider) { AttachedAt = DateTime.UtcNow };
         vhd.Id = vhd.Locate();
         return vhd;
@@ -72,7 +73,7 @@ public sealed class TestVhd : IDisposable
     public async Task<StorageSnapshot> SnapshotAsync() => await Provider.ReadSnapshotAsync();
 
     /// <summary>Builds a request against the current snapshot and executes it, after the guard.</summary>
-    public async Task Execute(Func<StorageSnapshot, OperationRequest> build, IProgress<OperationProgress>? progress = null)
+    public async Task<OperationOutput?> Execute(Func<StorageSnapshot, OperationRequest> build, IProgress<OperationProgress>? progress = null)
     {
         var snapshot = await Provider.ReadSnapshotAsync();
         var request = build(snapshot);
@@ -90,7 +91,7 @@ public sealed class TestVhd : IDisposable
         }
 
         Validate(snapshot.FindDisk(Id)!);
-        await Provider.ExecuteAsync(request, progress);
+        return await Provider.ExecuteAsync(request, progress);
     }
 
     /// <summary>Makes this VHDX read-only (MSFT_Disk.SetAttributes), after the guard. Test setup only.</summary>
@@ -106,6 +107,22 @@ public sealed class TestVhd : IDisposable
         {
             throw new InvalidOperationException($"SetAttributes(IsReadOnly=true) returned {result.ReturnValue.Value}.");
         }
+    }
+
+    /// <summary>
+    /// Detaches the disk, lets <paramref name="edit"/> change the image file directly (never a disk
+    /// Windows has mounted), then attaches it again. Test setup only, e.g. to corrupt a file system.
+    /// </summary>
+    public void EditDetached(Action<FileStream> edit)
+    {
+        RunDiskpart($"select vdisk file=\"{FilePath}\"\ndetach vdisk\n");
+        using (var file = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            edit(file);
+        }
+
+        RunDiskpart($"select vdisk file=\"{FilePath}\"\nattach vdisk\n");
+        Id = Locate();
     }
 
     public static TargetFingerprint Fingerprint(StorageSnapshot s, ActionTarget t) =>

@@ -251,6 +251,13 @@ public sealed partial class MainWindow : Window
 
         var snapshot = Vm.Snapshot;
         var selection = Vm.CurrentSelection;
+        if (kind == ActionKind.OpenInExplorer)
+        {
+            // No dialog and no operation (spec volume-maintenance "Open in File Explorer").
+            OpenInExplorerNow();
+            return;
+        }
+
         var isDiskAction = kind is ActionKind.Initialize or ActionKind.BringOnline or ActionKind.TakeOffline or ActionKind.ClearDisk or ActionKind.ClearReadOnly;
         ActionTarget? target = isDiskAction
             ? selection.Disk is DiskId diskId ? new DiskTarget(diskId) : null
@@ -281,6 +288,8 @@ public sealed partial class MainWindow : Window
             ActionKind.ExtendVolume when partition is not null => await _dialogs.ExtendAsync(new ExtendDialogModel(snapshot, partition, disk), provider),
             ActionKind.ChangeDriveLetter when partition is not null => await _dialogs.LetterAsync(new LetterDialogModel(snapshot, partition)),
             ActionKind.ChangeLabel when partition is not null => await _dialogs.LabelAsync(new LabelDialogModel(snapshot, partition)),
+            ActionKind.CheckVolume when partition is not null => await _dialogs.CheckAsync(new CheckDialogModel(snapshot, partition)),
+            ActionKind.OptimizeVolume when partition is not null => await _dialogs.OptimizeAsync(new OptimizeDialogModel(snapshot, partition, disk)),
             _ => null,
         };
 
@@ -289,11 +298,67 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        var result = await RunAsync(request);
+        if (result.Output is CheckResult { Outcome: CheckOutcome.ErrorsNeedRepair } && request is CheckVolumeRequest check)
+        {
+            await OfferRepairAsync(check.Partition.Partition);
+        }
+    }
+
+    private async Task<OperationResult> RunAsync(OperationRequest request)
+    {
         var before = Vm.Snapshot;
         var result = await Vm.RunOperationAsync(request);
         if (result.Outcome == OperationOutcome.Failed && result.Error is { } error)
         {
             await _dialogs.ShowFailureAsync(OperationTexts.FailedTitle(before, request), error);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// A check left errors that need the volume offline (spec volume-maintenance "Repair after a
+    /// check"): Repair now opens the repair confirmation; Not now leaves a warning notification.
+    /// </summary>
+    private async Task OfferRepairAsync(PartitionId id)
+    {
+        var snapshot = Vm.Snapshot;
+        if (snapshot.FindPartition(id) is not { } partition)
+        {
+            return;
+        }
+
+        var found = new CheckFoundErrorsDialogModel(snapshot, partition);
+        if (!await _dialogs.FoundErrorsAsync(found))
+        {
+            Vm.ShowToast(found.NotNowMessage, ToastKind.Warning);
+            return;
+        }
+
+        snapshot = Vm.Snapshot;
+        var target = new PartitionTarget(id);
+        if (snapshot.FindPartition(id) is not { } current
+            || !ActionAvailability.Evaluate(snapshot, ActionKind.RepairVolume, target, Vm.Runner.IsBusy).IsEnabled)
+        {
+            return;
+        }
+
+        if (await _dialogs.RepairAsync(new RepairDialogModel(snapshot, current)) is { } repair)
+        {
+            await RunAsync(repair);
+        }
+    }
+
+    /// <summary>Opens the selected volume's drive letter in File Explorer, which runs unelevated (design D7).</summary>
+    private void OpenInExplorerNow()
+    {
+        var snapshot = Vm.Snapshot;
+        if (ActionAvailability.ToTarget(Vm.CurrentSelection) is PartitionTarget target
+            && ActionAvailability.Evaluate(snapshot, ActionKind.OpenInExplorer, target, Vm.Runner.IsBusy).IsEnabled
+            && snapshot.FindPartition(target.Partition)?.DriveLetter is char letter)
+        {
+            Ui.OpenInExplorer(letter);
         }
     }
 

@@ -40,6 +40,10 @@
   <data name="Reason.UnreadablePartition" xml:space="preserve"><value>Windows can't read this partition. You can only delete it.</value></data>
   <data name="Reason.NeedsFormatFirst" xml:space="preserve"><value>Format this partition first.</value></data>
   <data name="Reason.AllDriveLettersInUse" xml:space="preserve"><value>All drive letters are in use.</value></data>
+  <data name="Reason.RefsSelfHealing" xml:space="preserve"><value>ReFS checks and repairs itself, so Windows offers no manual check.</value></data>
+  <data name="Reason.CheckUnsupportedFileSystem" xml:space="preserve"><value>Windows can't check {0} volumes for errors.</value></data>
+  <data name="Reason.OptimizeUnsupportedFileSystem" xml:space="preserve"><value>Windows can optimize only NTFS and ReFS volumes here. This volume is {0}.</value></data>
+  <data name="Reason.NoDriveLetter" xml:space="preserve"><value>This volume has no drive letter. Use Change drive letter to give it one.</value></data>
   <data name="Reason.Fat32TooLarge" xml:space="preserve"><value>WinParted formats FAT32 up to 32 GB, like Windows does. Use exFAT for larger drives.</value></data>
   <data name="Reason.FullFormatNotOnVirtualDisk" xml:space="preserve"><value>Windows can't do a full NTFS format on a virtual disk. Quick format works.</value></data>
   <data name="Reason.LabelTooLong" xml:space="preserve"><value>{0} labels can be at most {1} characters.</value></data>
@@ -67,6 +71,7 @@
   <data name="Error.CreatedButLetterFailed.Action" xml:space="preserve"><value>Use Change drive letter to give it a letter.</value></data>
   <data name="Error.DiskRemoved" xml:space="preserve"><value>The disk was disconnected during the operation. It may have been partly changed. Connect it again to see its current state.</value></data>
   <data name="Error.DiskRemovedDuringFormat" xml:space="preserve"><value>The disk was disconnected during the format. The volume may be incomplete. Connect the disk again and format it again.</value></data>
+  <data name="Error.OptimizeFailed" xml:space="preserve"><value>Windows couldn't optimize this volume. Nothing was changed.</value></data>
   <data name="Error.Unknown" xml:space="preserve"><value>Something went wrong and Windows didn't say why. The disk may have been partly changed. Refresh to see its current state.</value></data>
 
   <!-- Lock badge role descriptions (mvp-features.md section 5). -->
@@ -125,6 +130,9 @@
   <data name="Ui.Style.Gpt" xml:space="preserve"><value>GPT</value></data>
   <data name="Ui.Style.Mbr" xml:space="preserve"><value>MBR</value></data>
   <data name="Ui.Style.Uninitialized" xml:space="preserve"><value>Not initialized</value></data>
+  <data name="Ui.BusWithMedia" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="Ui.Media.Ssd" xml:space="preserve"><value>SSD</value></data>
+  <data name="Ui.Media.Hdd" xml:space="preserve"><value>HDD</value></data>
   <data name="Ui.Bus.Unknown" xml:space="preserve"><value>Unknown bus</value></data>
   <data name="Ui.Bus.Ata" xml:space="preserve"><value>ATA</value></data>
   <data name="Ui.Bus.Sata" xml:space="preserve"><value>SATA</value></data>
@@ -204,6 +212,11 @@
   <data name="Ui.Action.ExtendVolume" xml:space="preserve"><value>Extend</value></data>
   <data name="Ui.Action.ChangeDriveLetter" xml:space="preserve"><value>Change drive letter</value></data>
   <data name="Ui.Action.ChangeLabel" xml:space="preserve"><value>Change label</value></data>
+  <data name="Ui.Action.CheckVolume" xml:space="preserve"><value>Check for errors</value></data>
+  <data name="Ui.Action.RepairVolume" xml:space="preserve"><value>Repair</value></data>
+  <data name="Ui.Action.OptimizeVolume" xml:space="preserve"><value>Optimize</value></data>
+  <data name="Ui.Action.OpenInExplorer" xml:space="preserve"><value>Open in File Explorer</value></data>
+  <data name="Ui.Group.Maintenance" xml:space="preserve"><value>Maintenance</value></data>
   <data name="Ui.Group.Disk" xml:space="preserve"><value>Disk</value></data>
   <data name="Ui.Group.NewPartition" xml:space="preserve"><value>New partition</value></data>
   <data name="Ui.Group.Contents" xml:space="preserve"><value>Contents</value></data>
@@ -330,6 +343,37 @@
   <data name="Done.ChangeDriveLetter" xml:space="preserve"><value>The volume now uses {0}.</value></data>
   <data name="Done.RemoveDriveLetter" xml:space="preserve"><value>The volume no longer has a drive letter.</value></data>
   <data name="Done.ChangeLabel" xml:space="preserve"><value>The volume is now called {0}.</value></data>
+  <data name="Busy.CheckVolume" xml:space="preserve"><value>Checking {0}</value></data>
+  <data name="Busy.RepairVolume" xml:space="preserve"><value>Repairing {0}</value></data>
+  <data name="Busy.RepairVolume.AtRestart" xml:space="preserve"><value>Scheduling a repair of {0}</value></data>
+  <data name="Busy.OptimizeVolume" xml:space="preserve"><value>Optimizing {0}</value></data>
+  <data name="Done.CheckVolume.NoErrors" xml:space="preserve"><value>No errors found on {0}.</value></data>
+  <data name="Done.CheckVolume.ErrorsFixed" xml:space="preserve"><value>Errors were found on {0} and fixed.</value></data>
+  <data name="Done.CheckVolume.ErrorsNeedRepair" xml:space="preserve"><value>Windows found errors on {0} that still need a repair. Use Check for errors again when you're ready to repair them.</value></data>
+  <data name="Done.CheckVolume" xml:space="preserve"><value>{0} was checked.</value></data>
+  <data name="Done.RepairVolume" xml:space="preserve"><value>Windows repaired {0}.</value></data>
+  <data name="Done.RepairVolume.AtRestart" xml:space="preserve"><value>Windows will repair {0} the next time the computer restarts. Restart when it suits you.</value></data>
+  <data name="Done.OptimizeVolume" xml:space="preserve"><value>{0} was optimized.</value></data>
+  <data name="Dlg.Check.Title" xml:space="preserve"><value>Check {0} for errors?</value></data>
+  <data name="Dlg.Check.Primary" xml:space="preserve"><value>Check</value></data>
+  <data name="Dlg.Check.BodyOnline" xml:space="preserve"><value>{0} stays usable while Windows checks it. Windows fixes the errors it can right away. On a large volume this can take a while.</value></data>
+  <data name="Dlg.Check.BodyOffline" xml:space="preserve"><value>Windows checks {0} and fixes any errors in one step. {0} is unavailable while it runs, which can take a while on a large volume.</value></data>
+  <data name="Dlg.FoundErrors.Title" xml:space="preserve"><value>Windows found errors on {0}</value></data>
+  <data name="Dlg.FoundErrors.Body" xml:space="preserve"><value>Windows fixed what it could, but some errors can only be repaired while {0} is offline. Nothing else has been changed.</value></data>
+  <data name="Dlg.FoundErrors.Primary" xml:space="preserve"><value>Repair now</value></data>
+  <data name="Dlg.FoundErrors.Close" xml:space="preserve"><value>Not now</value></data>
+  <data name="Dlg.Repair.Title" xml:space="preserve"><value>Repair {0}?</value></data>
+  <data name="Dlg.Repair.Primary" xml:space="preserve"><value>Repair</value></data>
+  <data name="Dlg.Repair.Body" xml:space="preserve"><value>{0} is unavailable while Windows repairs it. On a large volume this can take a while, and it can't be stopped once it has started.</value></data>
+  <data name="Dlg.Repair.TitleAtRestart" xml:space="preserve"><value>Repair {0} at the next restart?</value></data>
+  <data name="Dlg.Repair.PrimaryAtRestart" xml:space="preserve"><value>Repair at restart</value></data>
+  <data name="Dlg.Repair.BodyAtRestart" xml:space="preserve"><value>Windows can't repair {0} while it's running. It will repair {0} the next time the computer restarts, before Windows starts. The restart takes longer than usual.</value></data>
+  <data name="Dlg.Optimize.Title" xml:space="preserve"><value>Optimize {0}?</value></data>
+  <data name="Dlg.Optimize.Primary" xml:space="preserve"><value>Optimize</value></data>
+  <data name="Dlg.Optimize.BodySsd" xml:space="preserve"><value>Windows will trim {0}, which tells the SSD which blocks are no longer in use. {0} stays usable, and it usually takes under a minute.</value></data>
+  <data name="Dlg.Optimize.BodyHdd" xml:space="preserve"><value>Windows will defragment {0}. {0} stays usable, but it can take a long time and can't be stopped once it has started.</value></data>
+  <data name="Dlg.Optimize.BodyVirtual" xml:space="preserve"><value>Windows will trim {0}, which can make the virtual disk file smaller. {0} stays usable.</value></data>
+  <data name="Dlg.Optimize.BodyUnknown" xml:space="preserve"><value>Windows will optimize {0} with the method that suits the drive. {0} stays usable, but on a hard drive it can take a long time and can't be stopped once it has started.</value></data>
   <data name="Done.InitializeNow" xml:space="preserve"><value>Initialize now</value></data>
   <data name="Close.Title" xml:space="preserve"><value>An operation is still running</value></data>
   <data name="Close.Body" xml:space="preserve"><value>{0} is still in progress. Closing WinParted will not stop it. Windows will finish it in the background, but you won't see the result here.</value></data>

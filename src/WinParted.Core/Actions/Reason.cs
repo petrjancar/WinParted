@@ -43,6 +43,10 @@ public enum ReasonCode
     UnreadablePartition,
     NeedsFormatFirst,
     AllDriveLettersInUse,
+    RefsSelfHealing,
+    CheckUnsupportedFileSystem,
+    OptimizeUnsupportedFileSystem,
+    NoDriveLetter,
 
     // Dialog options and validation
     Fat32TooLarge,

@@ -19,11 +19,13 @@ public enum OperationOutcome
 
 /// <param name="Reason">Why it was rejected or why the target counts as changed.</param>
 /// <param name="Snapshot">The snapshot after the operation, or null if it couldn't be read.</param>
+/// <param name="Output">What a successful operation found, such as a check's result.</param>
 public sealed record OperationResult(
     OperationOutcome Outcome,
     Reason? Reason = null,
     StorageError? Error = null,
-    StorageSnapshot? Snapshot = null)
+    StorageSnapshot? Snapshot = null,
+    OperationOutput? Output = null)
 {
     /// <summary>True when nothing on disk can have been modified.</summary>
     public bool NothingModified => Outcome is OperationOutcome.Rejected or OperationOutcome.TargetChanged
@@ -76,9 +78,10 @@ public sealed class OperationRunner(IStorageProvider provider)
             }
 
             StorageError? error = null;
+            OperationOutput? output = null;
             try
             {
-                await provider.ExecuteAsync(request, progress).ConfigureAwait(false);
+                output = await provider.ExecuteAsync(request, progress).ConfigureAwait(false);
             }
             catch (StorageOperationException ex)
             {
@@ -100,7 +103,7 @@ public sealed class OperationRunner(IStorageProvider provider)
             }
 
             return error is null
-                ? new OperationResult(OperationOutcome.Succeeded, Snapshot: after)
+                ? new OperationResult(OperationOutcome.Succeeded, Snapshot: after, Output: output)
                 : new OperationResult(OperationOutcome.Failed, Error: error, Snapshot: after);
         }
         finally

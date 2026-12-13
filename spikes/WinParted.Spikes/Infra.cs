@@ -190,6 +190,39 @@ internal sealed class Smp : IDisposable
         return observer.Final;
     }
 
+    /// <summary>
+    /// Like <see cref="CallWithProgress"/>, but disposes the subscription after <paramref name="cancelAfter"/>
+    /// (the way the app would cancel) and logs how long the method took to report back.
+    /// </summary>
+    public CimMethodResult? CallAndCancel(CimInstance target, string method, TimeSpan cancelAfter, params (string Name, object Value, CimType Type)[] args)
+    {
+        var label = $"{target.CimSystemProperties.ClassName}.{method}({string.Join(", ", args.Select(a => $"{a.Name}={Log.Format(a.Value)}"))})";
+        var options = new CimOperationOptions
+        {
+            EnableMethodResultStreaming = true,
+            WriteProgress = (activity, currentOperation, statusDescription, percentageCompleted, secondsRemaining) =>
+                Log.Line($"    PROGRESS activity=\"{activity}\" op=\"{currentOperation}\" status=\"{statusDescription}\" percent={percentageCompleted}"),
+        };
+
+        Log.Line($"ASYNC {label}, cancelling after {cancelAfter.TotalMilliseconds} ms");
+        var sw = Stopwatch.StartNew();
+        var observer = new MethodObserver();
+        var subscription = Session.InvokeMethodAsync(Ns, target, method, Params(args), options).Subscribe(observer);
+        if (observer.Done.Wait(cancelAfter))
+        {
+            subscription.Dispose();
+            Log.Line($"    finished on its own after {sw.ElapsedMilliseconds} ms, before the cancel; ReturnValue={Log.Format(observer.Final?.ReturnValue?.Value)}");
+            return observer.Final;
+        }
+
+        var cancelAt = sw.ElapsedMilliseconds;
+        subscription.Dispose();
+        Log.Line($"    disposed the subscription at {cancelAt} ms; Dispose returned at {sw.ElapsedMilliseconds} ms");
+        var reported = observer.Done.Wait(TimeSpan.FromMinutes(2));
+        Log.Line($"    observer {(reported ? "reported back" : "did NOT report back within 2 min")} at {sw.ElapsedMilliseconds} ms; error={observer.Error?.GetType().Name}: {observer.Error?.Message}; ReturnValue={Log.Format(observer.Final?.ReturnValue?.Value)}");
+        return observer.Final;
+    }
+
     public void Dispose() => Session.Dispose();
 
     private sealed class MethodObserver : IObserver<CimMethodResultBase>
@@ -250,10 +283,10 @@ internal sealed class SpikeVhd : IDisposable
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "WinPartedSpike");
 
-    public static SpikeVhd Create(Smp smp, string name, int sizeMb, Action? beforeAttach = null, bool fixedSize = false, bool attachReadOnly = false)
+    public static SpikeVhd Create(Smp smp, string name, int sizeMb, Action? beforeAttach = null, bool fixedSize = false, bool attachReadOnly = false, string extension = "vhdx")
     {
         Directory.CreateDirectory(Folder);
-        var path = Path.Combine(Folder, $"{name}.vhdx");
+        var path = Path.Combine(Folder, $"{name}.{extension}");
         if (File.Exists(path))
         {
             Log.Line($"Leftover {path} found; detaching and deleting it first.");
@@ -274,6 +307,13 @@ internal sealed class SpikeVhd : IDisposable
     }
 
     public DateTime AttachedAt { get; private set; }
+
+    /// <summary>Attaches the file again after <see cref="Detach(string)"/> and finds its disk.</summary>
+    public void Reattach()
+    {
+        RunDiskpart($"select vdisk file=\"{FilePath}\"\nattach vdisk\n");
+        Locate(TimeSpan.FromSeconds(30));
+    }
 
     /// <summary>The disk instance, re-read and re-validated on every call.</summary>
     public CimInstance Disk()
@@ -340,7 +380,7 @@ internal sealed class SpikeVhd : IDisposable
             return;
         }
 
-        foreach (var file in Directory.GetFiles(Folder, "*.vhdx"))
+        foreach (var file in Directory.GetFiles(Folder, "*.vhd*"))
         {
             Log.Line($"Detaching and deleting {file}");
             Detach(file);

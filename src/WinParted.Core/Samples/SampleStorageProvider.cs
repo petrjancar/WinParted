@@ -17,12 +17,29 @@ public sealed class SampleStorageProvider : IStorageProvider
 
     public Task<StorageSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default) => Task.FromResult(Snapshot());
 
-    public async Task ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress)
+    public async Task<OperationOutput?> ExecuteAsync(OperationRequest request, IProgress<OperationProgress>? progress)
     {
+        // Maintenance reports no percentage, like Windows (change volume-maintenance, D8).
+        var maintenance = request is CheckVolumeRequest or RepairVolumeRequest or OptimizeVolumeRequest;
         for (var p = 0; p <= 100; p += 10)
         {
-            progress?.Report(new OperationProgress(p));
+            if (!maintenance)
+            {
+                progress?.Report(new OperationProgress(p));
+            }
+
             await Task.Delay(150).ConfigureAwait(false);
+        }
+
+        // A check changes nothing in sample mode, so it reports a result for each kind of outcome.
+        if (request is CheckVolumeRequest check)
+        {
+            return new CheckResult(Snapshot().FindPartition(check.Partition.Partition)?.DriveLetter switch
+            {
+                'C' or 'G' => CheckOutcome.ErrorsNeedRepair,
+                'E' => CheckOutcome.ErrorsFixed,
+                _ => CheckOutcome.NoErrors,
+            });
         }
 
         throw new StorageOperationException(new StorageError(
@@ -39,14 +56,14 @@ public sealed class SampleStorageProvider : IStorageProvider
     {
         var disks = new[]
         {
-            new Builder(0, PartitionStyle.Gpt, "Samsung SSD 980 PRO 1TB", BusType.Nvme) { System = true, Serial = "S5GXNX0T412K", Location = "PCIe slot 0 (NVMe)" }
+            new Builder(0, PartitionStyle.Gpt, "Samsung SSD 980 PRO 1TB", BusType.Nvme) { Media = MediaType.Ssd, System = true, Serial = "S5GXNX0T412K", Location = "PCIe slot 0 (NVMe)" }
                 .Vol(100 * MB, fs: FileSystemKind.Fat32, used: 30 * MB, gpt: KnownPartitionTypes.GptEfiSystem, isSystem: true)
                 .Part(16 * MB, KnownPartitionTypes.GptMicrosoftReserved)
                 .Vol(830 * GB, label: "Windows", letter: 'C', used: 412 * GB, isBoot: true, windows: true, pagefile: true)
                 .Vol(750 * MB, used: 500 * MB, gpt: KnownPartitionTypes.GptRecovery, hidden: true)
                 .Free(100 * GB)
                 .Build(),
-            new Builder(1, PartitionStyle.Gpt, "WDC WD20EZAZ", BusType.Sata) { Serial = "WD-WX12D80KH3V7", Location = "SATA port 1" }
+            new Builder(1, PartitionStyle.Gpt, "WDC WD20EZAZ", BusType.Sata) { Media = MediaType.Hdd, Serial = "WD-WX12D80KH3V7", Location = "SATA port 1" }
                 .Vol(1198 * GB, label: "Data", letter: 'D', used: 740 * GB)
                 .Part(300 * GB, GptLinuxData)
                 .Free(365 * GB)
@@ -59,7 +76,7 @@ public sealed class SampleStorageProvider : IStorageProvider
             new Builder(4, PartitionStyle.Gpt, "Msft Virtual Disk", BusType.Virtual) { Offline = "Policy", ReadOnly = true, Location = @"C:\VMs\scratch.vhdx" }
                 .Vol(60 * GB, label: "Scratch", used: 12 * GB)
                 .Build(totalSize: 64 * GB),
-            new Builder(5, PartitionStyle.Gpt, "Crucial MX500 500GB", BusType.Sata) { Serial = "2233E6A1B2C3" }
+            new Builder(5, PartitionStyle.Gpt, "Crucial MX500 500GB", BusType.Sata) { Media = MediaType.Ssd, Serial = "2233E6A1B2C3" }
                 .Vol(200 * GB, label: "Vault", letter: 'F', used: 80 * GB, bitLocker: BitLockerState.Locked)
                 .Vol(265 * GB, label: "Photos", letter: 'G', used: 90 * GB, bitLocker: BitLockerState.Unlocked)
                 .Build(),
@@ -86,6 +103,8 @@ public sealed class SampleStorageProvider : IStorageProvider
         private ulong _cursor = MB;
 
         public bool System { get; init; }
+
+        public MediaType Media { get; init; }
 
         public string? Serial { get; init; }
 
@@ -170,6 +189,7 @@ public sealed class SampleStorageProvider : IStorageProvider
             Location = Location,
             Size = totalSize ?? _cursor + MB,
             Bus = bus,
+            MediaType = Media,
             Style = style,
             IsSystem = System,
             IsBoot = System,

@@ -25,6 +25,12 @@ public enum ActionKind
     ExtendVolume,
     ChangeDriveLetter,
     ChangeLabel,
+
+    // Maintenance (change volume-maintenance). RepairVolume isn't listed: it's offered after a check.
+    CheckVolume,
+    RepairVolume,
+    OptimizeVolume,
+    OpenInExplorer,
 }
 
 /// <summary>What an action applies to. Identities only, never disk numbers.</summary>
@@ -57,6 +63,9 @@ public static class ActionAvailability
         ActionKind.ExtendVolume,
         ActionKind.ChangeDriveLetter,
         ActionKind.ChangeLabel,
+        ActionKind.CheckVolume,
+        ActionKind.OptimizeVolume,
+        ActionKind.OpenInExplorer,
     ];
 
     /// <summary>All actions relevant to the current selection, enabled or not.</summary>
@@ -108,6 +117,12 @@ public static class ActionAvailability
 
     private static Reason? Check(StorageSnapshot snapshot, ActionKind kind, ActionTarget target, bool isBusy)
     {
+        // Opening Explorer changes nothing, so busy and the disk locks don't apply (design D6).
+        if (kind == ActionKind.OpenInExplorer)
+        {
+            return target is PartitionTarget p ? CheckOpenInExplorer(snapshot, p) : throw new ArgumentException($"{kind} applies to a partition.", nameof(kind));
+        }
+
         if (isBusy)
         {
             return Reason.Of(ReasonCode.OperationInProgress);
@@ -309,8 +324,49 @@ public static class ActionAvailability
             ActionKind.ChangeDriveLetter => CheckNeedsReadableVolume(content)
                 ?? (partition.DriveLetter is null && !facts.FreeDriveLetters.Any() ? Reason.Of(ReasonCode.AllDriveLettersInUse) : null),
             ActionKind.ChangeLabel => CheckNeedsReadableVolume(content),
+            ActionKind.CheckVolume or ActionKind.RepairVolume => CheckNeedsReadableVolume(content) ?? CheckCheckable(partition.Volume!),
+            ActionKind.OptimizeVolume => CheckNeedsReadableVolume(content) ?? CheckOptimizable(partition.Volume!),
             _ => throw new ArgumentException($"{kind} doesn't apply to a partition.", nameof(kind)),
         };
+    }
+
+    // ----- Maintenance (change volume-maintenance, design D6) -----------------------------------
+
+    private static Reason? CheckCheckable(Volume volume) => volume.FileSystem switch
+    {
+        FileSystemKind.Ntfs or FileSystemKind.Fat or FileSystemKind.Fat32 or FileSystemKind.ExFat => null,
+        FileSystemKind.ReFS => Reason.Of(ReasonCode.RefsSelfHealing),
+        _ => Reason.Of(ReasonCode.CheckUnsupportedFileSystem, Texts.FileSystem(volume.FileSystem, volume.FileSystemName)),
+    };
+
+    private static Reason? CheckOptimizable(Volume volume) => volume.FileSystem is FileSystemKind.Ntfs or FileSystemKind.ReFS
+        ? null
+        : Reason.Of(ReasonCode.OptimizeUnsupportedFileSystem, Texts.FileSystem(volume.FileSystem, volume.FileSystemName));
+
+    private static Reason? CheckOpenInExplorer(StorageSnapshot snapshot, PartitionTarget target)
+    {
+        if (snapshot.FindDisk(target.Partition.Disk) is not { } disk || snapshot.FindPartition(target.Partition) is not { } partition)
+        {
+            return Reason.Of(ReasonCode.TargetChanged);
+        }
+
+        // System, reserved and recovery partitions stay closed, and a locked BitLocker volume can't be read.
+        if (PartitionLock(ProtectionClassifier.Classify(partition), restrictedApplies: false) is { } locked)
+        {
+            return locked;
+        }
+
+        if (CheckNeedsReadableVolume(partition.Content) is { } unreadable)
+        {
+            return unreadable;
+        }
+
+        if (disk.IsOffline)
+        {
+            return Reason.Of(ReasonCode.DiskOffline);
+        }
+
+        return partition.DriveLetter is null ? Reason.Of(ReasonCode.NoDriveLetter) : null;
     }
 
     private static Reason? CheckNeedsReadableVolume(PartitionContent content) => content switch

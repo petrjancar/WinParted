@@ -86,6 +86,19 @@ public class PresenterTests
         Assert.Contains(busy.Chips, c => c.Text == "Busy");
     }
 
+    [Theory]
+    [InlineData(MediaType.Ssd, "SATA SSD")]
+    [InlineData(MediaType.Hdd, "SATA HDD")]
+    [InlineData(MediaType.Unknown, "SATA")]
+    public void Media_type_follows_the_bus_when_known(MediaType media, string expected)
+    {
+        var view = Presenter.Disk(new DiskBuilder(1) { MediaType = media }.Part(10 * GB).Build());
+
+        Assert.Equal(expected, view.BusText);
+        Assert.Equal($"{expected} · GPT", view.Meta);
+        Assert.Contains(view.HeaderChips, c => c.Text == expected);
+    }
+
     [Fact]
     public void Partition_details()
     {
@@ -125,7 +138,7 @@ public class PresenterTests
         var disk = Layouts.Windows11Default();
         var actions = Presenter.Actions(Layouts.Snapshot(disk), Selection.OfPartition(disk.Partitions[2].Id), isBusy: false)!;
 
-        Assert.Equal(["Contents", "Size", "Name and drive letter"], actions.Groups.Select(g => g.Name));
+        Assert.Equal(["Contents", "Size", "Name and drive letter", "Maintenance"], actions.Groups.Select(g => g.Name));
         var extend = actions.Groups[1].Items.Single(i => i.Kind == ActionKind.ExtendVolume);
         Assert.False(extend.IsEnabled);
         Assert.Equal("C: can only grow into free space directly after it. The Recovery partition is in the way.", extend.Reason);

@@ -15,9 +15,10 @@ A free, open-source disk and partition manager for Windows 11 with a modern, nat
 
 ## Features
 
-- **See your disks:** health, bus type and partition style of every disk, a visual partition map, and used and free space per volume. Updates when you plug in or remove a drive.
+- **See your disks:** health, bus and media type (SSD or HDD) and partition style of every disk, a visual partition map, and used and free space per volume. Updates when you plug in or remove a drive.
 - **Disk operations:** initialize (GPT or MBR), bring online or take offline, clear disk, turn off read-only.
 - **Partition operations:** create (and format), delete, format, shrink and extend, change drive letter and label.
+- **Maintenance:** check a volume for errors and repair it (at the next restart for the Windows volume), optimize it (trim for SSDs, defragment for hard drives), and open it in File Explorer.
 - **Safe by design:** system partitions (EFI, Recovery, the Windows volume and others) are shown but locked, every unavailable action tells you why, and destructive changes ask for confirmation first.
 
 ## Download
@@ -36,6 +37,7 @@ WinParted can do what Windows itself supports, and no more:
 - **Only NTFS and ReFS volumes can be resized.**
 - Linux file systems (ext4, btrfs, ...) are shown as "Unknown file system" and can only be deleted.
 - Dynamic disks and Storage Spaces are shown but can't be changed.
+- **Check for errors and Optimize can't be stopped once started.** Windows doesn't offer a way to stop them. Optimize works only on NTFS and ReFS volumes, and ReFS volumes check and repair themselves, so they have no manual check.
 
 ## Contributing
 

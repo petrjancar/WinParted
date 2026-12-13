@@ -19,11 +19,24 @@ public class StorageErrorMapperTests
     [InlineData(41001u, "Initialize", false, StorageErrorKind.AlreadyInitialized)]
     [InlineData(41002u, "CreatePartition", false, StorageErrorKind.ReadOnly)]
     [InlineData(41003u, "CreatePartition", false, StorageErrorKind.PartitionLimit)]
+    [InlineData(4u, "Optimize", false, StorageErrorKind.OptimizeFailed)]
+    [InlineData(43025u, "Optimize", false, StorageErrorKind.OptimizeFailed)]
+    [InlineData(1u, "Optimize", false, StorageErrorKind.OptimizeFailed)]
     [InlineData(2u, "Clear", false, StorageErrorKind.Unknown)]
     [InlineData(99999u, "Clear", false, StorageErrorKind.Unknown)]
     public void Classifies_observed_codes(uint code, string method, bool full, StorageErrorKind expected)
     {
         Assert.Equal(expected, StorageErrorMapper.Classify(code, method, full));
+    }
+
+    [Fact]
+    public void Optimize_failure_says_nothing_was_changed()
+    {
+        // spec volume-maintenance "Windows can't optimize the volume"
+        var error = StorageErrorMapper.Map(43025, "Optimize");
+
+        Assert.Equal("Windows couldn't optimize this volume. Nothing was changed.", error.Message);
+        Assert.False(error.MayHaveChanged);
     }
 
     [Fact]

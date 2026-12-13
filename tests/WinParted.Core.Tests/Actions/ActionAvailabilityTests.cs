@@ -48,7 +48,7 @@ public class ActionAvailabilityTests
         var disk = Layouts.Windows11Default();
         var states = ActionAvailability.ForSelection(Layouts.Snapshot(disk), Selection.OfPartition(disk.Partitions[3].Id), false);
 
-        Assert.Equal(6, states.Length);
+        Assert.Equal(9, states.Length);
         Assert.All(states, s => Assert.False(s.IsEnabled));
     }
 

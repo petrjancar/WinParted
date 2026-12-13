@@ -111,3 +111,24 @@ Card insert and removal (task 6.1, a read-only script subscribed to the five eve
 - **No event fired**: not `MSFT_StorageArrivalEvent`, `MSFT_StorageDepartureEvent`, `MSFT_StorageModificationEvent`, `Win32_VolumeChangeEvent` or `Win32_DeviceChangeEvent`. The slot's volume exists with or without a card, so no volume arrives.
 - `MSFT_Disk` of the slot changed within about a second each time: size 0 → 1 GB, `OperationalStatus` 53266 (No Media) → 53264 (OK), `IsOffline` true → false, and back on removal.
 - Consequence: WinParted checks those values for removable drives and empty slots every 2 seconds (design D8 of the change).
+
+## Check, repair and optimize (volume-maintenance, 2026-12-12)
+
+Command `maintenance`, on throwaway VHD/VHDX files. To give the check something to find, the spike
+broke the update sequence of one file's MFT record in a detached fixed VHD.
+
+| Finding | Consequence |
+|---|---|
+| Every `Repair` and `Optimize` call reports progress `0` at the start and `100` about 2.5 s later, nothing in between. On these small volumes every call took about 2.6 s. | The progress bar is effectively indeterminate. Show it as indeterminate, not as a percentage. |
+| NTFS `Repair(Scan)` on a clean volume returns `Output = 0` ("found no problems"). | `Output = 0` means no errors. |
+| NTFS `Repair(Scan)` on the corrupted record returned `Output = 5` ("found problems and they were all fixed online"). The scan **fixes** what it can online, and the volume stays mounted. | A check is not read-only. The dialog must not say "nothing is changed". |
+| NTFS `Repair(Scan)` on a volume marked dirty (`FSCTL_MARK_VOLUME_DIRTY`) returned `Output = 13` ("found problems that must be fixed offline. Please run chkdsk /f"). The dirty bit stays set. | A repair is needed when `Output` has bit 8 set or the volume is dirty. |
+| `Repair(SpotFix)` returned 0 with `Output = null` and "Windows could not fix all issues… run chkdsk /f", both on a clean volume and on a dirty one. It did not clear the dirty bit. It dismounted the volume ("All opened handles to this volume are now invalid"), and a file held open by the spike was cut off. | SpotFix fixes only what a scan logged, and it gives no usable result. Use `OfflineScanAndFix` for the repair. |
+| `Repair(OfflineScanAndFix)` on NTFS, FAT32 and exFAT returned `Output = 0` and cleared the dirty bit. | This is the repair for every file system. It dismounts the volume. |
+| FAT32 and exFAT: `Repair(Scan)` and `Repair(SpotFix)` return 0 with `Output = null` after about 60 ms, without doing anything. | Only `OfflineScanAndFix` works on FAT, so check and fix there are one step. |
+| `Optimize()` with no flags on NTFS on a VHDX ran slab consolidation and trim (thin-provisioned disk). `Optimize(ReTrim)` worked too. | Windows' default suits virtual disks. |
+| `Optimize()` with no flags failed on FAT32 (`ReturnValue = 4`) and exFAT (`43025`), both with "Invoking slab consolidation" on a VHDX. | Offer Optimize only for NTFS and ReFS. |
+| ReFS `Format` returned `43001` on a 4 GB and on a 64 GB VHDX (`maintenance-cancel`). This edition of Windows (Pro) can't create ReFS volumes, so `Repair` and `Optimize` on ReFS weren't tested. | ReFS: Check stays disabled (no manual check exists). Optimize stays offered, and a failure goes through the generic error mapping. |
+| **Stopping doesn't work.** On a fragmented 64 GB VHDX (`maintenance-cancel`), the defrag subscription was disposed after 3 s: progress callbacks kept arriving and the defrag finished normally (`ReturnValue = 0`) after 20 s, the same as uncancelled. `Optimize(RunAsJob=true)` returns a job (4096), but `MSFT_StorageJob.RequestStateChange(RequestedState=4, Terminate)` returned `1` (not supported), and the job ran to completion. A cancelled scan also finished normally. | SMP can't stop Optimize or Repair. No Stop button: the dialog says how long it may take and that it can't be stopped. |
+| During a defrag, `percent` goes 0, 19, 34, **3**, 100: it restarts with each pass (defrag, free space consolidation, retrim). The text messages carry per-pass percentages. A scan of 40,000 files took under 0.6 s. | Show indeterminate progress for maintenance operations. |
+| `MSFT_PhysicalDisk.DeviceId` `"0"` matches `MSFT_Disk.Number` 0, with the same serial number. The NVMe SSD reports `MediaType = 4` (SSD) and `SpindleSpeed = 0`. | D5 confirmed for an internal NVMe disk. |
