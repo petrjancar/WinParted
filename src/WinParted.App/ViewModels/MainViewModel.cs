@@ -48,6 +48,9 @@ public sealed partial class MainViewModel(IStorageProvider provider, bool isSamp
 
     private StorageSnapshot _snapshot = StorageSnapshot.Empty;
     private Selection _selection = Selection.None;
+
+    /// <summary>Health details per disk, read on demand and kept until the user refreshes (change disk-health-details, D1).</summary>
+    private readonly Dictionary<DiskId, ReliabilityState> _health = [];
     private bool _hasLoaded;
 
     /// <summary>
@@ -259,6 +262,13 @@ public sealed partial class MainViewModel(IStorageProvider provider, bool isSamp
     /// <summary>Back to the disk's own details and actions (spec disk-inventory "Back to the disk view").</summary>
     public void ShowDisk() => SelectSegment(null);
 
+    /// <summary>The Refresh button: also reads the health details again (spec disk-inventory "Refresh reads them again").</summary>
+    public Task UserRefreshAsync()
+    {
+        _health.Clear();
+        return RefreshAsync();
+    }
+
     /// <summary>Reloads everything (design D3) and keeps the selection when its item still exists.</summary>
     [RelayCommand]
     public async Task RefreshAsync()
@@ -418,6 +428,12 @@ public sealed partial class MainViewModel(IStorageProvider provider, bool isSamp
             ? Selection.OfDisk(snapshot.Disks[0].Id)
             : reconciled.Selection;
 
+        // A removed disk's health details go; if it comes back, they're read again.
+        foreach (var gone in _health.Keys.Where(id => snapshot.FindDisk(id) is null).ToList())
+        {
+            _health.Remove(gone);
+        }
+
         Disks.Clear();
         foreach (var disk in snapshot.Disks)
         {
@@ -432,8 +448,55 @@ public sealed partial class MainViewModel(IStorageProvider provider, bool isSamp
     {
         var busy = Runner.IsBusy;
         SelectedSegment = _selection.Segment;
-        Details = Presenter.Details(_snapshot, _selection);
+        Details = Presenter.Details(_snapshot, _selection, HealthFor(_selection));
         Actions = Presenter.Actions(_snapshot, _selection, busy);
+    }
+
+    /// <summary>
+    /// The selected disk's health details; starts reading them the first time the disk's own details
+    /// are shown. Partitions, unallocated space and drives without media get none.
+    /// </summary>
+    private ReliabilityState? HealthFor(Selection selection)
+    {
+        if (selection is not { Disk: DiskId id, Segment: null } || _snapshot.FindDisk(id) is not { HasNoMedia: false })
+        {
+            return null;
+        }
+
+        if (!_health.TryGetValue(id, out var state))
+        {
+            state = ReliabilityState.Loading;
+            _health[id] = state;
+            _ = LoadHealthAsync(id);
+        }
+
+        return state;
+    }
+
+    private async Task LoadHealthAsync(DiskId id)
+    {
+        ReliabilityState result;
+        try
+        {
+            // The SMP read has its own 10 s timeout (design D6); this one also covers a hung provider.
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            result = ReliabilityState.Loaded(await provider.GetReliabilityAsync(id, cts.Token));
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Health details of {id.Value} couldn't be read: {ex.Message}");
+            result = ReliabilityState.Failed;
+        }
+
+        // Refresh may have cleared the cache meanwhile; then a newer read is under way or will be.
+        if (_health.TryGetValue(id, out var current) && current == ReliabilityState.Loading)
+        {
+            _health[id] = result;
+            if (_selection is { Segment: null } && _selection.Disk == id)
+            {
+                Details = Presenter.Details(_snapshot, _selection, result);
+            }
+        }
     }
 
     private void RaiseStateChanged()

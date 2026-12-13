@@ -24,6 +24,12 @@ public interface IStorageProvider
     /// </summary>
     Task<SupportedSizeRange> GetSupportedSizeAsync(PartitionId partition, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The disk's health counters, or null when Windows reports none for it. Read on demand for the
+    /// selected disk only (tens of milliseconds per disk), never with the snapshot (change disk-health-details, D1).
+    /// </summary>
+    Task<DiskReliability?> GetReliabilityAsync(DiskId disk, CancellationToken cancellationToken = default);
+
     /// <summary>Allocation unit sizes Windows offers for formatting this partition with the file system.</summary>
     Task<IReadOnlyList<uint>> GetSupportedClusterSizesAsync(PartitionId partition, FileSystemKind fileSystem, CancellationToken cancellationToken = default);
 }

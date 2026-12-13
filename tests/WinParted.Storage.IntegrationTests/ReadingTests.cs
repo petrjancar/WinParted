@@ -73,7 +73,8 @@ public class SystemDiskTests
 
         foreach (var disk in snapshot.Disks)
         {
-            var expected = physical.TryGetValue(disk.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), out var code)
+            // Virtual disks always report SSD, so WinParted shows no media type for them (disk-health-details D4a).
+            var expected = disk.Bus != BusType.Virtual && physical.TryGetValue(disk.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), out var code)
                 ? code switch { 3 => MediaType.Hdd, 4 => MediaType.Ssd, _ => MediaType.Unknown }
                 : MediaType.Unknown;
             Assert.Equal(expected, disk.MediaType);
@@ -81,6 +82,38 @@ public class SystemDiskTests
 
         var system = snapshot.Disks.Single(d => d.IsBoot || d.Partitions.Any(p => p.Volume?.IsWindowsVolume == true));
         Assert.NotEqual(MediaType.Unknown, system.MediaType);
+    }
+
+    [AdminFact]
+    public async Task Health_details_of_the_system_disk_are_plausible_or_absent()
+    {
+        // change disk-health-details, task 3.2 (read only)
+        using var provider = new SmpStorageProvider();
+        var snapshot = await provider.ReadSnapshotAsync();
+        var system = snapshot.Disks.Single(d => d.IsBoot || d.Partitions.Any(p => p.Volume?.IsWindowsVolume == true));
+
+        var r = await provider.GetReliabilityAsync(system.Id);
+
+        if (r is not null)
+        {
+            Assert.True(r.HasAnyValue);
+            Assert.True(r.TemperatureCelsius is null or (> 0 and < 100), $"Temperature {r.TemperatureCelsius}");
+            Assert.True(r.WearPercent is null or (>= 0 and <= 100), $"Wear {r.WearPercent}");
+            Assert.True(r.WearPercent is null || system.MediaType == MediaType.Ssd);
+            Assert.True(r.PowerOnHours is null or < 1_000_000);
+        }
+    }
+
+    [AdminFact]
+    public async Task Virtual_disk_reports_no_health_details_and_no_media_type()
+    {
+        // change disk-health-details: a VHDX reports placeholder zeros and MediaType SSD (spike).
+        using var provider = new SmpStorageProvider();
+        using var vhd = TestVhd.Create("health", 256, provider);
+        var disk = await vhd.DiskAsync();
+
+        Assert.Equal(MediaType.Unknown, disk.MediaType);
+        Assert.Null(await provider.GetReliabilityAsync(disk.Id));
     }
 }
 

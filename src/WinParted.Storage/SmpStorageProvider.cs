@@ -49,6 +49,9 @@ public sealed class SmpStorageProvider : IStorageProvider, IDisposable
             },
             cancellationToken);
 
+    public Task<DiskReliability?> GetReliabilityAsync(DiskId disk, CancellationToken cancellationToken = default) =>
+        Task.Run(() => ReliabilityReader.Read(_smp, FindDisk(disk)), cancellationToken);
+
     public void Dispose() => _session.Dispose();
 
     private OperationOutput? Execute(OperationRequest request, IProgress<OperationProgress>? progress)

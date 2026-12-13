@@ -175,6 +175,18 @@
   <data name="Ui.Detail.PartitionStyle" xml:space="preserve"><value>Partition style</value></data>
   <data name="Ui.Detail.Status" xml:space="preserve"><value>Status</value></data>
   <data name="Ui.Detail.Health" xml:space="preserve"><value>Health</value></data>
+  <data name="Ui.Detail.HealthDetails" xml:space="preserve"><value>Health details</value></data>
+  <data name="Ui.Detail.Temperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="Ui.Detail.RemainingLife" xml:space="preserve"><value>Estimated remaining life</value></data>
+  <data name="Ui.Detail.PoweredOn" xml:space="preserve"><value>Powered on</value></data>
+  <data name="Ui.Detail.ReadErrors" xml:space="preserve"><value>Uncorrected read errors</value></data>
+  <data name="Ui.Detail.WriteErrors" xml:space="preserve"><value>Uncorrected write errors</value></data>
+  <data name="Ui.Value.Reading" xml:space="preserve"><value>Reading…</value></data>
+  <data name="Ui.Value.NotReported" xml:space="preserve"><value>Not reported by this drive</value></data>
+  <data name="Ui.Value.CouldNotRead" xml:space="preserve"><value>Couldn't be read</value></data>
+  <data name="Ui.Value.Celsius" xml:space="preserve"><value>{0} °C</value></data>
+  <data name="Ui.Value.Percent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="Ui.Value.Hours" xml:space="preserve"><value>{0:N0} hours</value></data>
   <data name="Ui.Detail.UniqueId" xml:space="preserve"><value>Unique ID</value></data>
   <data name="Ui.Detail.SerialNumber" xml:space="preserve"><value>Serial number</value></data>
   <data name="Ui.Detail.SectorSize" xml:space="preserve"><value>Sector size</value></data>

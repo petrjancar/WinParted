@@ -234,7 +234,8 @@ public static class Presenter
 
     // ----- Details -------------------------------------------------------------------------------
 
-    public static DetailsView? Details(StorageSnapshot snapshot, Selection selection)
+    /// <param name="health">The selected disk's health details, when the disk itself is selected (change disk-health-details).</param>
+    public static DetailsView? Details(StorageSnapshot snapshot, Selection selection, ReliabilityState? health = null)
     {
         if (selection.Disk is not DiskId diskId || snapshot.FindDisk(diskId) is not { } disk)
         {
@@ -245,7 +246,7 @@ public static class Presenter
         {
             PartitionRef pr when snapshot.FindPartition(pr.Id) is { } p => PartitionDetails(p),
             UnallocatedRef ur when disk.UnallocatedSegments.FirstOrDefault(s => s.Offset == ur.Offset) is { } u => UnallocatedDetails(u),
-            _ => DiskDetails(disk),
+            _ => DiskDetails(disk, health),
         };
     }
 
@@ -348,7 +349,7 @@ public static class Presenter
             new(T("Ui.Detail.StartsAt"), SizeFormatter.Format(u.Offset)),
         ]);
 
-    private static DetailsView DiskDetails(Disk disk)
+    private static DetailsView DiskDetails(Disk disk, ReliabilityState? health)
     {
         if (disk.HasNoMedia)
         {
@@ -367,6 +368,7 @@ public static class Presenter
         }
 
         rows.Add(new(T("Ui.Detail.Health"), Health(disk.Health)));
+        rows.AddRange(HealthDetails(health));
         if (!string.IsNullOrWhiteSpace(disk.SerialNumber))
         {
             rows.Add(new(T("Ui.Detail.SerialNumber"), disk.SerialNumber!, Copyable: true));
@@ -393,6 +395,55 @@ public static class Presenter
             Hint: null,
             [],
             rows.ToImmutable());
+    }
+
+    /// <summary>
+    /// Health detail rows (spec disk-inventory "Disk health details"): only what the drive reports, and
+    /// no verdict of WinParted's own next to Windows' health status.
+    /// </summary>
+    private static IEnumerable<DetailRow> HealthDetails(ReliabilityState? state)
+    {
+        switch (state)
+        {
+            case null:
+                yield break;
+            case ReliabilityState.LoadingState:
+                yield return new(T("Ui.Detail.HealthDetails"), T("Ui.Value.Reading"));
+                yield break;
+            case ReliabilityState.FailedState:
+                yield return new(T("Ui.Detail.HealthDetails"), T("Ui.Value.CouldNotRead"));
+                yield break;
+            case ReliabilityState.LoadedState { Reliability: { HasAnyValue: true } r }:
+                if (r.TemperatureCelsius is { } t)
+                {
+                    yield return new(T("Ui.Detail.Temperature"), F("Ui.Value.Celsius", t));
+                }
+
+                if (r.WearPercent is { } wear)
+                {
+                    yield return new(T("Ui.Detail.RemainingLife"), F("Ui.Value.Percent", 100 - wear));
+                }
+
+                if (r.PowerOnHours is { } hours)
+                {
+                    yield return new(T("Ui.Detail.PoweredOn"), F("Ui.Value.Hours", hours));
+                }
+
+                if (r.ReadErrorsUncorrected is { } read)
+                {
+                    yield return new(T("Ui.Detail.ReadErrors"), read.ToString("N0", CultureInfo.CurrentCulture));
+                }
+
+                if (r.WriteErrorsUncorrected is { } write)
+                {
+                    yield return new(T("Ui.Detail.WriteErrors"), write.ToString("N0", CultureInfo.CurrentCulture));
+                }
+
+                yield break;
+            default:
+                yield return new(T("Ui.Detail.HealthDetails"), T("Ui.Value.NotReported"));
+                yield break;
+        }
     }
 
     private static DetailsView NoMediaDetails(Disk disk)

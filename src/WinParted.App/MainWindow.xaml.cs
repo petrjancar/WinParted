@@ -138,7 +138,7 @@ public sealed partial class MainWindow : Window
 
     public string TitleSubtitle => Vm is null ? "" : Vm.IsSampleMode ? "Sample disks · nothing is changed" : "Administrator";
 
-    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = Vm.RefreshAsync();
+    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = Vm.UserRefreshAsync();
 
     private void OnDiskSelectionChanged(object sender, SelectionChangedEventArgs e)
     {

@@ -123,12 +123,16 @@ internal sealed class SystemFacts
     /// The disk's media type, from the physical disk with the same number. When both report a serial
     /// number and they differ (disks renumbered between the two queries), it's left unknown.
     /// </summary>
-    public MediaType MediaTypeOf(uint number, string? diskSerial) =>
-        MediaByDiskNumber.TryGetValue(number, out var pd)
+    /// <remarks>Virtual disks always report SSD (spike, disk-health-details D4a), so theirs is unknown.</remarks>
+    public MediaType MediaTypeOf(uint number, string? diskSerial, BusType bus) =>
+        bus != BusType.Virtual
+        && MediaByDiskNumber.TryGetValue(number, out var pd)
         && (string.IsNullOrWhiteSpace(pd.Serial) || string.IsNullOrWhiteSpace(diskSerial)
             || string.Equals(pd.Serial.Trim(), diskSerial.Trim(), StringComparison.OrdinalIgnoreCase))
             ? pd.Media
             : MediaType.Unknown;
+
+    public static MediaType MapMediaType(ushort code) => code switch { 3 => MediaType.Hdd, 4 => MediaType.Ssd, _ => MediaType.Unknown };
 
     private static (Dictionary<uint, bool>? Pooled, HashSet<uint> Removable, Dictionary<uint, (MediaType, string?)> Media) ReadPhysicalDisks(Smp smp)
     {
@@ -146,7 +150,7 @@ internal sealed class SystemFacts
                     result[number] = reasons.Contains((ushort)2);
 
                     // MediaType 3 = HDD, 4 = SSD; 0 (unspecified) and 5 (SCM) are shown as unknown (spike).
-                    media[number] = (Smp.U16(pd, "MediaType") switch { 3 => MediaType.Hdd, 4 => MediaType.Ssd, _ => MediaType.Unknown }, Smp.Str(pd, "SerialNumber"));
+                    media[number] = (MapMediaType(Smp.U16(pd, "MediaType")), Smp.Str(pd, "SerialNumber"));
                     if (reasons.Contains((ushort)4))
                     {
                         // CannotPoolReason 4 = "Removable media".

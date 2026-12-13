@@ -60,7 +60,7 @@ internal static class SnapshotReader
             Size = Smp.U64(d, "Size"),
             LogicalSectorSize = Smp.Prop(d, "LogicalSectorSize") is { } s ? Convert.ToUInt32(s) : 512,
             Bus = MapBus(Smp.U16(d, "BusType")),
-            MediaType = facts.MediaTypeOf(number, Smp.Str(d, "SerialNumber")),
+            MediaType = facts.MediaTypeOf(number, Smp.Str(d, "SerialNumber"), MapBus(Smp.U16(d, "BusType"))),
             Style = Smp.U16(d, "PartitionStyle") switch { 1 => PartitionStyle.Mbr, 2 => PartitionStyle.Gpt, _ => PartitionStyle.Uninitialized },
             IsOffline = Smp.Bool(d, "IsOffline"),
             HasNoMedia = MediaStatus.IsMissing(Smp.Prop(d, "OperationalStatus") as ushort[], Smp.U64(d, "Size")),
